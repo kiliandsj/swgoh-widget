@@ -1,0 +1,359 @@
+"""Serveur de l'application : lit Comlink, calcule les échéances, envoie les notifications ntfy."""
+import json
+import logging
+import os
+import secrets
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import urlparse
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+import schedule as s
+
+COMLINK = os.environ.get("COMLINK_URL", "http://comlink:3000").rstrip("/")
+DATA = Path(os.environ.get("DATA_DIR", "/data"))
+WEB = Path(__file__).parent / "web"
+STATE = DATA / "state.json"
+REFRESH = 15 * 60
+log = logging.getLogger("swgoh")
+lock = threading.RLock()
+
+
+def defaults():
+    return {
+        "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
+                     "quiet": {"on": True, "from": "23:00", "to": "07:30"},
+                     "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
+        "customs": [], "done": {}, "held": [], "outbox": [], "tick": 0,
+        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "version": "", "at": 0, "error": ""},
+    }
+
+
+def load():
+    state = defaults()
+    if STATE.exists():
+        saved = json.loads(STATE.read_text())
+        rules = {**state["settings"]["rules"], **saved["settings"].get("rules", {})}
+        settings = {**state["settings"], **saved["settings"], "rules": rules}
+        state = {**state, **saved, "settings": settings, "cache": {**state["cache"], **saved.get("cache", {})}}
+    return state
+
+
+def save():
+    temp = STATE.with_suffix(".tmp")
+    temp.write_text(json.dumps(state, ensure_ascii=False))
+    temp.replace(STATE)
+
+
+DATA.mkdir(parents=True, exist_ok=True)
+state = load()
+
+
+# ---------- Comlink ----------
+def comlink(path, body, timeout=90):
+    request = Request(COMLINK + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    with urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def seconds(value):
+    value = int(value or 0)
+    return value // 1000 if value > 100_000_000_000 else value
+
+
+def event_names(keys, cache):
+    """Noms français des événements, relus seulement quand les textes du jeu changent."""
+    version = comlink("/metadata", {})["latestLocalizationBundleVersion"]
+    if version == cache["version"] and all(k in cache["names"] for k in keys):
+        return cache["names"], version
+    texts = comlink("/localization", {"payload": {"id": version + ":FRE_FR"}, "unzip": True}, 180)
+    names = {k: "" for k in keys}
+    for line in texts["Loc_FRE_FR.txt"].splitlines():
+        key, sep, value = line.partition("|")
+        if sep and key in names:
+            names[key] = s.clean(value)
+    return names, version
+
+
+def read_events(cache):
+    raw = [e for e in comlink("/getEvents", {"enums": False}).get("gameEvent", []) if e.get("instance")]
+    names, version = event_names({e.get("nameKey", "") for e in raw}, cache)
+    now, events = time.time(), []
+    for e in raw:
+        for run in e["instance"]:
+            start, end = seconds(run.get("startTime")), seconds(run.get("endTime"))
+            if end > max(start, now - s.DAY):
+                name = names.get(e.get("nameKey", "")) or e.get("nameKey") or e["id"]
+                events.append({"id": e["id"], "type": e.get("type"), "name": name, "start": start, "end": end})
+    return events, names, version
+
+
+def read_player():
+    code = "".join(c for c in os.environ.get("ALLY_CODE", "") if c.isdigit())
+    if len(code) != 9:
+        raise RuntimeError("ALLY_CODE doit contenir vos 9 chiffres")
+    p = comlink("/player", {"payload": {"allyCode": code}, "enums": False})
+    return {"id": p["playerId"], "name": p.get("name", ""), "guildId": p.get("guildId", ""), "offset": p.get("localTimeZoneOffsetMinutes")}
+
+
+def read_guild(player):
+    if not player["guildId"]:
+        return {}
+    g = comlink("/guild", {"payload": {"guildId": player["guildId"], "includeRecentGuildActivityInfo": True}, "enums": False})
+    g = g.get("guild", g)
+    me = next((m for m in g.get("member", []) if m["playerId"] == player["id"]), {})
+    tickets = next((int(c.get("currentValue") or 0) for c in me.get("memberContribution", []) if c.get("type") == 2), None)
+    raids = sorted(g.get("recentRaidResult") or [], key=lambda r: seconds(r.get("endTime")))
+    last = None
+    if raids:
+        mine = next((m for m in raids[-1].get("raidMember", []) if m.get("playerId") == player["id"]), {})
+        last = {"end": seconds(raids[-1]["endTime"]), "score": int(mine.get("memberProgress") or 0)}
+    return {"name": (g.get("profile") or {}).get("name", ""), "reset": seconds(g.get("nextChallengesRefresh")), "tickets": tickets, "raid": last}
+
+
+def refresh():
+    """Chaque lecture est indépendante : un échec garde les dernières données connues."""
+    with lock:
+        cache = dict(state["cache"])
+    new, errors = {}, []
+    try:
+        new["player"] = read_player()
+        new["guild"] = read_guild(new["player"])
+    except Exception as error:
+        errors.append(f"Profil et guilde : {error}")
+    try:
+        new["events"], new["names"], new["version"] = read_events(cache)
+    except Exception as error:
+        errors.append(f"Événements : {error}")
+    new["error"] = " | ".join(errors)
+    if len(errors) < 2:
+        new["at"] = int(time.time())
+    if errors:
+        log.warning("Lecture incomplète : %s", new["error"])
+    with lock:
+        state["cache"].update(new)
+        save()
+
+
+# ---------- Notifications ----------
+def push(title, text, priority=3):
+    ntfy = state["settings"]["ntfy"]
+    headers = {"Content-Type": "application/json"}
+    if ntfy["token"]:
+        headers["Authorization"] = "Bearer " + ntfy["token"]
+    body = {"topic": ntfy["topic"], "title": title, "message": text, "priority": priority}
+    with urlopen(Request(ntfy["server"].rstrip("/") + "/", json.dumps(body).encode(), headers), timeout=15):
+        pass
+
+
+def tick(now=None):
+    now = int(now or time.time())
+    with lock:
+        settings, since = state["settings"], max(state["tick"] or now, now - 12 * s.HOUR)
+        items = s.build(settings, state["customs"], state["cache"], state["done"], since - s.HOUR, now + 8 * s.DAY)
+        alerts = s.due(items, settings["rules"], since, now)
+        if s.is_quiet(settings["quiet"], now, ZoneInfo(settings["tz"])):
+            held = [a for a in alerts if not a["loud"]]
+            state["held"] += [{"id": a["id"]} for a in held if not a["moment"]]
+            alerts = [a for a in alerts if a["loud"]]
+        elif state["held"]:  # fin des heures silencieuses : un seul résumé de ce qui reste à faire
+            waiting = {h["id"] for h in state["held"]} - {a["id"] for a in alerts}
+            alerts += [{"text": s.message(i, now, False), "loud": False} for i in items if i["id"] in waiting and not i["done"] and i["end"] > now]
+            state["held"] = []
+        if alerts:
+            title = "SWGOH" if len(alerts) == 1 else f"SWGOH : {len(alerts)} rappels"
+            state["outbox"].append({"at": now, "title": title, "text": "\n".join(a["text"] for a in alerts), "priority": 4 if any(a["loud"] for a in alerts) else 3})
+        state["tick"] = now
+        state["done"] = {k: v for k, v in state["done"].items() if v > now - 40 * s.DAY}
+        state["outbox"] = [o for o in state["outbox"] if o["at"] > now - s.HOUR]
+        waiting = list(state["outbox"])
+        save()
+    for entry in waiting:
+        try:
+            push(entry["title"], entry["text"], entry["priority"])
+        except Exception as error:
+            log.warning("Notification non envoyée, nouvel essai dans 30 s : %s", error)
+            break
+        with lock:
+            state["outbox"].remove(entry)
+            save()
+
+
+def loop(work, pause):
+    while True:
+        try:
+            work()
+        except Exception:
+            log.exception("Erreur dans %s", work.__name__)
+        time.sleep(pause)
+
+
+# ---------- API de l'interface ----------
+def view():
+    now = int(time.time())
+    with lock:
+        settings, cache = state["settings"], state["cache"]
+        tz = ZoneInfo(settings["tz"])
+        items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
+        offset = cache["player"].get("offset")
+        public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "categories": s.CATEGORIES,
+                "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
+                "guild": cache["guild"], "at": cache["at"], "error": cache["error"], "pending": len(state["outbox"])}
+
+
+def leads(value):
+    value = sorted({int(v) for v in value}, reverse=True)
+    if len(value) > 8 or any(not 0 <= v <= 20160 for v in value):
+        raise ValueError("Délais invalides")
+    return value
+
+
+def set_settings(body):
+    new = json.loads(json.dumps(state["settings"]))
+    if "reset" in body:
+        s.to_minutes(body["reset"])
+        new["reset"] = body["reset"]
+    if "quiet" in body:
+        quiet = body["quiet"]
+        s.to_minutes(quiet["from"]), s.to_minutes(quiet["to"])
+        new["quiet"] = {"on": bool(quiet["on"]), "from": quiet["from"], "to": quiet["to"]}
+    for cat, rule in body.get("rules", {}).items():
+        if cat not in s.RULES:
+            raise ValueError("Catégorie inconnue")
+        new["rules"][cat] = {"on": bool(rule["on"]), "leads": leads(rule["leads"]), "start": bool(rule["start"]), "loud": bool(rule["loud"])}
+    if "ntfy" in body:
+        ntfy, url = body["ntfy"], urlparse(body["ntfy"]["server"].strip())
+        if url.scheme not in ("http", "https") or not url.hostname:
+            raise ValueError("Adresse ntfy invalide")
+        topic = ntfy["topic"].strip()
+        if not 1 <= len(topic) <= 64 or not all(c.isascii() and (c.isalnum() or c in "-_") for c in topic):
+            raise ValueError("Sujet ntfy : lettres, chiffres, - et _ seulement")
+        server = ntfy["server"].strip()
+        kept = new["ntfy"]["token"] if server == new["ntfy"]["server"] else ""
+        new["ntfy"] = {"server": server, "topic": topic, "token": ntfy["token"].strip() if ntfy.get("token") else kept}
+    state["settings"] = new
+
+
+def set_custom(body):
+    title, kind = str(body["title"]).strip()[:80], body["kind"]
+    if not title:
+        raise ValueError("Donnez un nom au rappel")
+    cat = body.get("cat", "custom")
+    if cat not in ("raid", "tw", "tb", "events", "custom"):
+        raise ValueError("Catégorie inconnue")
+    now = int(time.time())
+    new = {"id": body.get("id") or secrets.token_hex(4), "title": title, "cat": cat, "kind": kind, "note": str(body.get("note", "")).strip()[:120],
+           "leads": None if body.get("leads") is None else leads(body["leads"])}
+    if kind == "once":
+        end, start, repeat = int(body["end"]), int(body.get("start") or now), int(body.get("repeatDays") or 0)
+        if end <= now and not repeat:
+            raise ValueError("Cette échéance est déjà passée")
+        if not start <= end <= now + 400 * s.DAY or not 0 <= repeat <= 366:
+            raise ValueError("Dates invalides")
+        new.update(start=start, end=end, repeatDays=repeat)
+    elif kind == "daily":
+        s.to_minutes(body["time"])
+        new.update(time=body["time"])
+    elif kind == "weekly":
+        s.to_minutes(body["time"])
+        chosen = sorted({int(d) for d in body["weekdays"]})
+        if not chosen or not all(0 <= d <= 6 for d in chosen):
+            raise ValueError("Choisissez au moins un jour")
+        new.update(time=body["time"], weekdays=chosen)
+    elif kind == "hours":
+        every = int(body["every"])
+        if not 1 <= every <= 720:
+            raise ValueError("Entre 1 et 720 heures")
+        new.update(every=every, anchor=int(body.get("anchor") or now))
+    else:
+        raise ValueError("Type de rappel inconnu")
+    others = [c for c in state["customs"] if c["id"] != new["id"]]
+    if len(others) >= 100:
+        raise ValueError("100 rappels au maximum")
+    state["customs"] = [*others, new]
+
+
+def act(path, body):
+    if path == "/api/test":
+        return push("SWGOH", "Les notifications fonctionnent.")
+    if path == "/api/refresh":
+        return refresh()
+    with lock:
+        if path == "/api/done":
+            if body["done"]:
+                state["done"][str(body["id"])[:200]] = int(time.time())
+            else:
+                state["done"].pop(body["id"], None)
+        elif path == "/api/settings":
+            set_settings(body)
+        elif path == "/api/custom":
+            set_custom(body)
+        elif path == "/api/custom/delete":
+            state["customs"] = [c for c in state["customs"] if c["id"] != body["id"]]
+        else:
+            raise LookupError
+        save()
+
+
+FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml"),
+         "/icon.png": ("icon.png", "image/png"), "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
+
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, code, body, kind="application/json"):
+        body = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        path = urlparse(self.path).path
+        if path == "/api/state":
+            self.reply(200, view())
+        elif path == "/api/health":
+            self.reply(200, {"ok": True})
+        elif path in FILES:
+            self.reply(200, (WEB / FILES[path][0]).read_bytes(), FILES[path][1])
+        else:
+            self.reply(404, {"error": "Introuvable"})
+
+    def do_POST(self):
+        # Un site tiers ne peut pas envoyer ce type de contenu sans autorisation du navigateur.
+        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+            return self.reply(415, {"error": "JSON attendu"})
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+            if size > 100_000:
+                return self.reply(413, {"error": "Trop long"})
+            act(urlparse(self.path).path, json.loads(self.rfile.read(size) or b"{}"))
+            self.reply(200, view())
+        except LookupError as error:
+            self.reply(400 if isinstance(error, KeyError) else 404, {"error": "Demande incomplète"})
+        except (ValueError, TypeError, AttributeError) as error:
+            self.reply(400, {"error": str(error)})
+        except OSError as error:
+            self.reply(502, {"error": f"Service injoignable : {error}"})
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    threading.Thread(target=loop, args=(refresh, REFRESH), daemon=True).start()
+    threading.Thread(target=loop, args=(tick, 30), daemon=True).start()
+    port = int(os.environ.get("PORT", "8080"))
+    log.info("Application prête sur le port %s", port)
+    ThreadingHTTPServer(("0.0.0.0", port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

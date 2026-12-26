@@ -1,0 +1,20 @@
+services:
+  comlink:
+    image: ghcr.io/swgoh-utils/swgoh-comlink:latest
+    restart: unless-stopped
+    environment:
+      APP_NAME: echeances-swgoh-perso
+  app:
+    build: https://github.com/kiliandsj/swgoh-widget.git#main
+    image: echeances-swgoh
+    restart: unless-stopped
+    user: "1000:10"
+    depends_on: [comlink]
+    environment:
+      ALLY_CODE: ${ALLY_CODE:?Indiquez votre code allié}
+      COMLINK_URL: http://comlink:3000
+      TZ: Europe/Paris
+    ports:
+      - "8097:8080"
+    volumes:
+      - /volume1/docker/swgoh/data:/data

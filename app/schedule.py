@@ -1,0 +1,208 @@
+"""Calcul des échéances du jeu. Fonctions pures : aucune lecture réseau ni fichier."""
+import re
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+HOUR, DAY = 3600, 86400
+PERMANENT = 4_000_000_000  # les événements permanents se terminent en 2126
+GAC = 10  # type des événements de Grande Arène
+TICKETS_MAX = 600
+
+# Horaires pour un reset à minuit (swgoh.wiki, Basic Information). Tout se décale avec le reset.
+DAILY = {
+    "shops": ("Magasins actualisés", [6, 12, 18, 0]),
+    "fleetshop": ("Magasin de la flotte actualisé", [12, 18, 21]),
+    "energy": ("Énergie bonus à récupérer", [12, 18, 21]),
+    "arena": ("Récompenses d'arène", [18]),
+    "fleet": ("Récompenses d'arène de la flotte", [19]),
+}
+ENERGY_NOTE = {12: "Énergie, modules et cantina", 18: "Énergie et vaisseaux", 21: "Énergie"}
+
+CATEGORIES = {
+    "quests": "Quêtes du jour", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
+    "tw": "Guerre de territoire", "tb": "Bataille de territoire", "events": "Événements",
+    "energy": "Énergie bonus", "shops": "Magasins", "fleetshop": "Magasin de la flotte",
+    "arena": "Arène", "fleet": "Arène de la flotte", "custom": "Autres rappels",
+}
+# leads : minutes avant l'échéance. start : prévenir aussi au début. loud : passe outre les heures silencieuses.
+RULES = {
+    "quests": {"on": True, "leads": [120], "start": False, "loud": False},
+    "tickets": {"on": True, "leads": [120], "start": False, "loud": False},
+    "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False},
+    "gac": {"on": True, "leads": [180], "start": True, "loud": False},
+    "tw": {"on": True, "leads": [180], "start": True, "loud": False},
+    "tb": {"on": True, "leads": [180], "start": True, "loud": False},
+    "events": {"on": True, "leads": [1440], "start": True, "loud": False},
+    "energy": {"on": True, "leads": [0], "start": False, "loud": False},
+    "shops": {"on": False, "leads": [0], "start": False, "loud": False},
+    "fleetshop": {"on": False, "leads": [0], "start": False, "loud": False},
+    "arena": {"on": False, "leads": [60], "start": False, "loud": False},
+    "fleet": {"on": True, "leads": [60], "start": False, "loud": False},
+    "custom": {"on": True, "leads": [0], "start": False, "loud": False},
+}
+
+
+def wall(day, minutes, tz):
+    """Instant (epoch) d'une heure murale, `minutes` après minuit le jour `day`."""
+    day += timedelta(days=minutes // 1440)
+    minutes %= 1440
+    return int(datetime(day.year, day.month, day.day, minutes // 60, minutes % 60, tzinfo=tz).timestamp())
+
+
+def to_minutes(text):
+    match = re.fullmatch(r"([01]?\d|2[0-3]):([0-5]\d)", str(text))
+    if not match:
+        raise ValueError("Heure attendue au format HH:MM")
+    return int(match[1]) * 60 + int(match[2])
+
+
+def clean(text):
+    """Retire les balises du jeu ([c], [FFC891], [-]) et met le nom sur une ligne."""
+    text = re.sub(r"\[/?(?:c|b|i|-|[0-9A-Fa-f]{6})\]", "", text.replace("\\n", "\n"))
+    return " · ".join(line.strip() for line in text.splitlines() if line.strip())
+
+
+def item(ident, cat, title, start, end, **more):
+    return {"id": f"{ident}@{end}", "cat": cat, "title": title, "start": start, "end": end, "note": "", "auto": False, **more}
+
+
+def days(lo, hi, tz):
+    day, last = datetime.fromtimestamp(lo, tz).date() - timedelta(days=2), datetime.fromtimestamp(hi, tz).date()
+    while day <= last:
+        yield day
+        day += timedelta(days=1)
+
+
+def daily_items(reset, tz, lo, hi):
+    for day in days(lo, hi, tz):
+        yield item("quests", "quests", "Quêtes du jour", wall(day, reset, tz), wall(day + timedelta(days=1), reset, tz), note="Quêtes et activités quotidiennes")
+        for cat, (title, hours) in DAILY.items():
+            for hour in hours:
+                at = wall(day, (reset + hour * 60) % 1440, tz)
+                yield item(f"{cat}{hour}", cat, title, at, at, note=ENERGY_NOTE[hour] if cat == "energy" else "")
+
+
+def guild_items(guild, lo, hi):
+    reset = guild.get("reset")
+    if not reset:
+        return
+    base = reset
+    while base > lo:
+        base -= DAY
+    current = reset - DAY
+    while base <= hi:
+        found = item("tickets", "tickets", "Tickets de raid", base, base + DAY)
+        if base == current and guild.get("tickets") is not None:
+            done = guild["tickets"]
+            found["note"] = f"{done} sur {TICKETS_MAX}"
+            found["auto"] = done >= TICKETS_MAX
+        yield found
+        base += DAY
+
+
+def gac_items(start, end):
+    """Une semaine : inscription 24 h, puis 3 manches de 24 h de défense et 24 h d'attaque."""
+    week = start
+    while week < end:
+        yield item("gacjoin", "gac", "Grande Arène : inscription", week, week + DAY, note="Phases calculées")
+        for n in range(3):
+            begin = week + DAY + n * 2 * DAY
+            yield item(f"gacdef{n}", "gac", f"Grande Arène : défense, manche {n + 1}", begin, begin + DAY, note="Phases calculées")
+            yield item(f"gacatt{n}", "gac", f"Grande Arène : attaque, manche {n + 1}", begin + DAY, begin + 2 * DAY, note="Phases calculées")
+        week += 7 * DAY
+
+
+def event_items(events):
+    for event in events:
+        if event["type"] == GAC:
+            yield from gac_items(event["start"], event["end"])
+        elif event["end"] < PERMANENT:
+            yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"])
+
+
+def custom_items(customs, tz, lo, hi):
+    for c in customs:
+        base = {"custom": c["id"], "note": c.get("note", ""), "leads": c.get("leads")}
+        ident, cat, title, kind = "c-" + c["id"], c.get("cat", "custom"), c["title"], c["kind"]
+        if kind == "once":
+            start, end, step = c["start"], c["end"], (c.get("repeatDays") or 0) * DAY
+            if step:  # avance jusqu'à la première répétition utile
+                skip = max(0, (lo - end) // step)
+                start, end = start + skip * step, end + skip * step
+            while start <= hi:
+                yield item(ident, cat, title, start, end, **base)
+                if not step:
+                    break
+                start, end = start + step, end + step
+        elif kind == "hours":
+            step = c["every"] * HOUR
+            at = c["anchor"] + max(0, (lo - c["anchor"]) // step) * step
+            while at <= hi:
+                yield item(ident, cat, title, at, at, **base)
+                at += step
+        else:
+            minutes = to_minutes(c["time"])
+            for day in days(lo, hi, tz):
+                if kind == "daily" or day.weekday() in c["weekdays"]:
+                    at = wall(day, minutes, tz)
+                    yield item(ident, cat, title, at, at, **base)
+
+
+def build(settings, customs, cache, done, lo, hi):
+    """Toutes les échéances qui touchent la période [lo, hi], triées par fin."""
+    tz = ZoneInfo(settings["tz"])
+    found = [*daily_items(to_minutes(settings["reset"]), tz, lo, hi), *guild_items(cache.get("guild") or {}, lo, hi),
+             *event_items(cache.get("events") or []), *custom_items(customs, tz, lo, hi)]
+    unique = {i["id"]: i for i in found if i["end"] >= lo and i["start"] <= hi}
+    for i in unique.values():
+        i["done"] = i["auto"] or i["id"] in done
+    return sorted(unique.values(), key=lambda i: (i["end"], i["title"]))
+
+
+def span(seconds):
+    minutes = max(0, round(seconds / 60))
+    if minutes < 60:
+        return f"{minutes} min"
+    if minutes < 48 * 60:
+        return f"{minutes // 60} h" + (f" {minutes % 60:02d}" if minutes % 60 else "")
+    return f"{minutes // 1440} j" + (f" {minutes % 1440 // 60} h" if minutes % 1440 // 60 else "")
+
+
+def message(i, now, starting):
+    note = f" ({i['note']})" if i["note"] and i["note"] != "Phases calculées" else ""
+    if i["start"] == i["end"]:
+        return i["title"] + note + ("" if i["end"] <= now + 30 else f" dans {span(i['end'] - now)}")
+    if starting:
+        return f"{i['title']} : c'est commencé, fin dans {span(i['end'] - now)}{note}"
+    return f"{i['title']} : fin dans {span(i['end'] - now)}{note}" if i["end"] > now + 30 else f"{i['title']} : terminé"
+
+
+def due(items, rules, since, now):
+    """Rappels dont l'heure est tombée dans ]since, now]."""
+    out = []
+    for i in items:
+        rule = rules[i["cat"]]
+        if i["done"] or not rule["on"]:
+            continue
+        moment = i["start"] == i["end"]
+        leads = i["leads"] if i.get("leads") is not None else rule["leads"]
+        hit = any(since < i["end"] - lead * 60 <= now for lead in leads)
+        starting = not hit and rule["start"] and not moment and since < i["start"] <= now
+        # Après une coupure, on ne rattrape que ce qui est encore utile.
+        if (hit or starting) and (now < i["end"] or now - i["end"] <= 900):
+            out.append({"id": i["id"], "end": i["end"], "moment": moment, "loud": rule["loud"], "starting": starting, "text": message(i, now, starting)})
+    return out
+
+
+def is_quiet(quiet, now, tz):
+    if not quiet["on"]:
+        return False
+    local = datetime.fromtimestamp(now, tz)
+    minute, begin, end = local.hour * 60 + local.minute, to_minutes(quiet["from"]), to_minutes(quiet["to"])
+    return begin <= minute < end if begin < end else minute >= begin or minute < end
+
+
+def reset_from_offset(offset, now, tz):
+    """Heure locale du reset d'après le décalage du profil : minuit dans le fuseau du jeu."""
+    midnight = datetime.fromtimestamp(now, timezone(timedelta(minutes=offset))).replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.astimezone(tz).strftime("%H:%M")

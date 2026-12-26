@@ -1,1 +1,38 @@
-# swgoh-widget
+# Échéances SWGOH
+
+Application web personnelle pour *Star Wars: Galaxy of Heroes* : frise des échéances, cases à cocher et notifications ntfy.
+Elle lit les données publiques du jeu avec [Comlink](https://github.com/swgoh-utils/swgoh-comlink) et n'agit jamais dans le jeu.
+
+## Installation
+
+1. Sur le NAS, créer le dossier de données :
+
+   ```sh
+   mkdir -p /volume1/docker/swgoh/data && sudo chown -R 1000:10 /volume1/docker/swgoh/data
+   ```
+
+2. Vérifier que le port 8097 est libre : `sudo ss -tlnp | grep ':8097\b'` ne doit rien afficher.
+3. Dans Dockhand, créer une stack `swgoh` avec le contenu de `compose.yaml` et la variable `ALLY_CODE` (code allié).
+4. Ouvrir `http://<IP Tailscale du NAS>:8097`.
+5. Dans Réglages, copier le sujet, s'y abonner dans l'application ntfy, puis toucher « Envoyer un test ».
+
+L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
+
+## Origine des échéances
+
+| Élément | Source |
+| --- | --- |
+| Quêtes, magasins, énergies, arènes | Calculés depuis l'heure de reset ([wiki](https://swgoh.wiki/wiki/Basic_Information)) |
+| Tickets de raid, reset de guilde, événements | Comlink, toutes les 15 minutes |
+| Phases de Grande Arène | Calculées : inscription 24 h, puis 3 manches de 24 h de défense et 24 h d'attaque |
+| Raids, guerres et batailles de territoire | Saisis dans l'application |
+
+## Mise à jour
+
+Reconstruire la stack sans cache. Les réglages restent dans `/volume1/docker/swgoh/data/state.json`.
+
+## Tests
+
+```sh
+python3 -m unittest tests/test_app.py
+```
