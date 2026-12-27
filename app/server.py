@@ -330,10 +330,10 @@ def image_type(data):
     return None if kind == "image/webp" and data[8:12] != b"WEBP" else kind
 
 
-TYPES = {".webp": "image/webp", ".woff2": "font/woff2", ".css": "text/css; charset=utf-8"}
+TYPES = {".webp": "image/webp", ".woff2": "font/woff2", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
 ASSETS = {f"/assets/{f.name}": (f"assets/{f.name}", TYPES[f.suffix]) for f in (WEB / "assets").iterdir() if f.suffix in TYPES}
 FILES = {**ASSETS, "/": ("index.html", "text/html; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml"),
-         "/icon.png": ("icon.png", "image/png"), "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
+         "/icon.png": ("icon.png", "image/png"), "/icon-192.png": ("icon-192.png", "image/png"), "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
 
 
 class Handler(BaseHTTPRequestHandler):

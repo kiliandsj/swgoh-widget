@@ -16,6 +16,14 @@ Elle lit les données publiques du jeu avec [Comlink](https://github.com/swgoh-u
 4. Ouvrir `http://<IP Tailscale du NAS>:8097`.
 5. Dans Réglages, copier le sujet, s'y abonner dans l'application ntfy, puis toucher « Envoyer un test ».
 
+6. Pour l'installer sur un téléphone, un ordinateur ou une tablette, la servir en HTTPS sur le tailnet :
+
+   ```sh
+   sudo docker exec tailscale tailscale serve --bg --https=8098 http://127.0.0.1:8097
+   ```
+
+   Puis ouvrir `https://<nom du NAS>.<tailnet>.ts.net:8098`.
+
 L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 ## Origine des échéances

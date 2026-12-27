@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=2">
+<link rel="stylesheet" href="assets/style.css?v=3">
 </head>
 <body>
 <div class="wrap">
@@ -191,5 +191,6 @@ async function poll(){if(document.hidden)return;try{await call("state");if(!dirt
 document.addEventListener("visibilitychange",poll);setInterval(poll,30000);
 call("state").then(draw).catch(()=>poll());
 </script>
+<script src="assets/planet.js?v=1"></script>
 </body>
 </html>
