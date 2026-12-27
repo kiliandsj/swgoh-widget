@@ -117,7 +117,7 @@ const dayKey=t=>fmt(t,{year:"numeric",month:"2-digit",day:"2-digit"});
 function when(t){const k=dayKey(t);if(k===dayKey(now()))return hour(t);if(k===dayKey(now()+D))return"demain "+hour(t);return fmt(t,{weekday:"short",day:"numeric"})+" "+hour(t)}
 function span(s){const m=Math.max(0,Math.ceil(s/60));if(m<60)return m+" min";if(m<2880){const r=m%60;return Math.floor(m/60)+" h"+(r?" "+String(r).padStart(2,"0"):"")}const h=Math.floor(m%1440/60);return Math.floor(m/1440)+" j"+(h?" "+h+" h":"")}
 const lead=m=>m===0?"À l'heure":(m%1440===0?m/1440+" j":m%60===0?m/60+" h":m+" min")+" avant";
-const GROUP={quests:"accent",tickets:"guild",raid:"guild",tw:"guild",tb:"guild",gac:"fight",arena:"fight",fleet:"fight",events:"accent",energy:"shop",shops:"shop",fleetshop:"shop",custom:"accent"};
+const GROUP={quests:"accent",challenges:"accent",tickets:"guild",raid:"guild",tw:"guild",tb:"guild",gac:"fight",arena:"fight",fleet:"fight",events:"accent",energy:"shop",shops:"shop",fleetshop:"shop",custom:"accent"};
 const check='<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 8.5 6.5 12 13 4.5"/></svg>';
 let toastTimer;function toast(t){$("#toast").textContent=t;clearTimeout(toastTimer);toastTimer=setTimeout(()=>$("#toast").textContent="",3500)}
 

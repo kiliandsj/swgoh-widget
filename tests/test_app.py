@@ -59,6 +59,17 @@ class Horaires(unittest.TestCase):
         self.assertEqual(min(i["end"] for i in items if i["custom"] == "b"), now + 3 * 3600)
         self.assertEqual([datetime.fromtimestamp(i["end"], TZ).weekday() for i in items if i["custom"] == "c"], [0])
 
+    def test_defis_regroupes(self):
+        now = at(2026, 12, 27, 12)
+        ev = lambda i, end: {"id": i, "type": 1, "name": i, "start": now - 3600, "end": end}
+        events = [ev("challenge_XP", now + 7200), ev("challenge_EQUIPMENT_STRENGTH", now + 7200), ev("challenge_CREDIT", now + 9 * 3600), ev("GALACTIC_CHALLENGE_1", now + 7200)]
+        items = day(now, now + s.DAY, cache={"events": events})
+        found = [i for i in items if i["cat"] == "challenges"]
+        self.assertEqual([(i["end"], i["note"]) for i in found], [(now + 7200, "2 défis, sim multiple"), (now + 9 * 3600, "challenge_CREDIT")])
+        self.assertEqual([i["title"] for i in items if i["cat"] == "events"], ["GALACTIC_CHALLENGE_1"])
+        done = day(now, now + s.DAY, cache={"events": events}, done={found[0]["id"]: now})
+        self.assertEqual([i["done"] for i in done if i["cat"] == "challenges"], [True, False])
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 

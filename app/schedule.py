@@ -19,7 +19,7 @@ DAILY = {
 ENERGY_NOTE = {12: "Énergie, modules et cantina", 18: "Énergie et vaisseaux", 21: "Énergie"}
 
 CATEGORIES = {
-    "quests": "Quêtes du jour", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
+    "quests": "Quêtes du jour", "challenges": "Défis", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
     "tw": "Guerre de territoire", "tb": "Bataille de territoire", "events": "Événements",
     "energy": "Énergie bonus", "shops": "Magasins", "fleetshop": "Magasin de la flotte",
     "arena": "Arène", "fleet": "Arène de la flotte", "custom": "Autres rappels",
@@ -27,6 +27,7 @@ CATEGORIES = {
 # leads : minutes avant l'échéance. start : prévenir aussi au début. loud : passe outre les heures silencieuses.
 RULES = {
     "quests": {"on": True, "leads": [120], "start": False, "loud": False},
+    "challenges": {"on": True, "leads": [120], "start": False, "loud": False},
     "tickets": {"on": True, "leads": [120], "start": False, "loud": False},
     "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False},
     "gac": {"on": True, "leads": [180], "start": True, "loud": False},
@@ -113,11 +114,18 @@ def gac_items(start, end):
 
 
 def event_items(events):
+    challenges = {}  # les défis d'une même échéance se font en un seul sim multiple
     for event in events:
-        if event["type"] == GAC:
+        if event["id"].lower().startswith("challenge_"):
+            challenges.setdefault(event["end"], []).append(event)
+        elif event["type"] == GAC:
             yield from gac_items(event["start"], event["end"])
         elif event["end"] < PERMANENT:
             yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"])
+    for end, group in challenges.items():
+        if end < PERMANENT:
+            count = len({e["id"] for e in group})
+            yield item("challenges", "challenges", "Défis", min(e["start"] for e in group), end, note=f"{count} défis, sim multiple" if count > 1 else group[0]["name"])
 
 
 def custom_items(customs, tz, lo, hi):
