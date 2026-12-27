@@ -1,0 +1,118 @@
+"""Analyse des modules équipés, selon les règles du guide. Fonctions pures : aucune lecture réseau ni fichier."""
+
+SLOTS = {1: "Carré", 2: "Flèche", 3: "Losange", 4: "Triangle", 5: "Cercle", 6: "Croix"}
+SETS = {1: ("Santé", 2), 2: ("Attaque", 4), 3: ("Défense", 2), 4: ("Vitesse", 4), 5: ("Chances de critique", 2),
+        6: ("Dégâts critiques", 4), 7: ("Pouvoir", 2), 8: ("Ténacité", 2)}
+STATS = {1: "Santé fixe", 5: "Vitesse", 16: "Dégâts critiques", 17: "Pouvoir", 18: "Ténacité", 28: "Protection fixe",
+         41: "Attaque fixe", 42: "Défense fixe", 48: "Attaque", 49: "Défense", 52: "Précision", 53: "Chances de critique",
+         54: "Esquive des critiques", 55: "Santé", 56: "Protection"}
+FLAT = {1, 5, 28, 41, 42}
+COLORS = ["gris", "vert", "bleu", "violet", "or"]
+SPEED, DODGE, ARROW = 5, 54, 2
+# Couleur (1 = E gris ... 5 = A or) : vitesse maximale pour vendre, vitesse minimale pour améliorer.
+LIMITS = {1: (4, 5), 2: (5, 7), 3: (5, 9), 4: (5, 12), 5: (9, 15)}
+# Stats à calibrer d'abord : les moins utiles en premier.
+REROLL = [42, 1, 18, 28, 49, 17, 41, 53, 55, 56, 48]
+STRONG = 12  # niveau d'équipement qui permet les modules de Type VI
+MOD_LEVEL = 50  # niveau de personnage à partir duquel on équipe des modules
+
+
+def verdict(tier, speed):
+    low, high = LIMITS[tier]
+    return "sell" if speed <= low else "upgrade" if speed >= high else "keep"
+
+
+def amount(stat):
+    raw = stat.get("unscaledDecimalValue")
+    value = int(raw) / 1e8 if raw else int(stat["statValueDecimal"]) / 1e4
+    return round(value) if stat["unitStatId"] in FLAT else round(value * 100, 2)
+
+
+def read_mod(raw):
+    kind, primary = raw["definitionId"], raw["primaryStat"]["stat"]
+    return {"set": int(kind[0]), "dots": int(kind[1]), "slot": int(kind[2]), "tier": raw["tier"], "level": raw["level"],
+            "tries": raw.get("rerolledCount") or 0, "primary": primary["unitStatId"],
+            "stats": [[s["stat"]["unitStatId"], amount(s["stat"]), s.get("statRolls") or 1] for s in raw.get("secondaryStat") or []]}
+
+
+def read_roster(units):
+    """Personnages qui peuvent porter des modules. Les vaisseaux n'ont pas de relique."""
+    out = []
+    for u in units:
+        if not u.get("relic") or u["currentLevel"] < MOD_LEVEL:
+            continue
+        out.append({"id": u["definitionId"].split(":")[0], "gear": u["currentTier"], "relic": max(0, u["relic"]["currentTier"] - 2),
+                    "mods": sorted((read_mod(m) for m in u.get("equippedStatMod") or []), key=lambda m: m["slot"])})
+    return out
+
+
+def speed_of(mod):
+    return next((value for stat, value, _ in mod["stats"] if stat == SPEED), 0)
+
+
+def upgrade(mod, gear):
+    """Prochaine étape d'un module qui mérite des matériaux : (famille, texte) ou None."""
+    tier, dots, first = mod["tier"], mod["dots"], "Monter au niveau 15, puis " if mod["level"] < 15 else ""
+    say = lambda text: first + text if first else text[0].upper() + text[1:]
+    if mod["slot"] == ARROW:
+        # Les seuils de vitesse secondaire ne valent pas pour les flèches : seulement celles des favoris.
+        if mod["primary"] != SPEED or dots < 5:
+            return None
+        if dots == 5 and tier == 5:
+            return ("arrow", say("passer en Type VI : +2 de vitesse")) if gear >= STRONG else None
+        return ("arrow", say(f"améliorer en {COLORS[tier]}")) if tier < 5 and dots == 5 else None
+    speed = speed_of(mod)
+    if dots == 5 and verdict(tier, speed) == "upgrade":
+        if tier < 5:
+            return "slice", say(f"améliorer en {COLORS[tier]}")
+        return ("slice", say("passer en Type VI")) if gear >= STRONG else None
+    if dots == 6 and speed >= LIMITS[5][1]:
+        if tier < 5:
+            return "slice", say(f"améliorer en {COLORS[tier]}")
+        rolls = next(r for stat, _, r in mod["stats"] if stat == SPEED)
+        spare = [(REROLL.index(stat), stat, r) for stat, _, r in mod["stats"] if stat in REROLL and r >= 2]
+        if rolls in (3, 4) and spare and mod["tries"] < 3:
+            _, stat, r = min(spare)
+            return "reroll", f"Calibrer : {STATS[stat].lower()} ({r} tirages)"
+    return None
+
+
+def problems(char):
+    """Points faibles d'un personnage : [poids, emplacement ou 0, texte]."""
+    found, by_slot = [], {m["slot"]: m for m in char["mods"]}
+    for slot in SLOTS:
+        mod = by_slot.get(slot)
+        if not mod:
+            found.append([4, slot, "aucun module"])
+            continue
+        if mod["dots"] < 5:
+            found.append([3, slot, f"seulement {mod['dots']} point{'s' if mod['dots'] > 1 else ''}"])
+            continue
+        weak = len(found)
+        if slot == ARROW:
+            if mod["primary"] not in (SPEED, DODGE):
+                found.append([3, slot, f"{STATS.get(mod['primary'], 'autre stat').lower()} au lieu de vitesse"])
+        elif mod["level"] >= 12:
+            speed = speed_of(mod)
+            if verdict(5 if mod["dots"] == 6 else mod["tier"], speed) == "sell":
+                found.append([2, slot, f"vitesse {speed}, trop basse" if speed else "sans vitesse"])
+        if mod["level"] < 15 and len(found) == weak:  # inutile de monter un module à remplacer
+            found.append([1, slot, f"niveau {mod['level']}, à monter à 15"])
+    for kind, (name, size) in SETS.items():
+        count = sum(m["set"] == kind for m in char["mods"])
+        if count % size:
+            found.append([2, 0, f"Ensemble {name} incomplet : {count % size} module{'s' if count % size > 1 else ''} sur {size}"])
+    return found
+
+
+def analyse(roster, names):
+    out = []
+    for char in roster:
+        mods = []
+        for mod in char["mods"]:
+            step = upgrade(mod, char["gear"])
+            mods.append({**mod, "speed": speed_of(mod), "step": step and {"kind": step[0], "text": step[1]}})
+        issues = problems(char)
+        out.append({"id": char["id"], "name": names.get(char["id"]) or char["id"].replace("_", " ").capitalize(), "gear": char["gear"],
+                    "relic": char["relic"], "main": char["gear"] >= STRONG, "mods": mods, "issues": issues, "weight": sum(i[0] for i in issues)})
+    return sorted(out, key=lambda c: (-c["relic"], -c["gear"], -c["weight"], c["name"]))

@@ -11,12 +11,14 @@ from urllib.parse import urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+import mods as m
 import schedule as s
 
 COMLINK = os.environ.get("COMLINK_URL", "http://comlink:3000").rstrip("/")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 WEB = Path(__file__).parent / "web"
 STATE = DATA / "state.json"
+ROSTER = DATA / "roster.json"  # à part : state.json est réécrit toutes les 30 s
 REFRESH = 15 * 60
 log = logging.getLogger("swgoh")
 lock = threading.RLock()
@@ -27,8 +29,8 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "done": {}, "held": [], "outbox": [], "tick": 0,
-        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "version": "", "at": 0, "error": ""},
+        "customs": [], "favorites": [], "done": {}, "held": [], "outbox": [], "tick": 0,
+        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "version": "", "at": 0, "error": ""},
     }
 
 
@@ -51,6 +53,7 @@ def save():
 
 DATA.mkdir(parents=True, exist_ok=True)
 state = load()
+roster = json.loads(ROSTER.read_text()) if ROSTER.exists() else {"at": 0, "units": []}
 
 
 # ---------- Comlink ----------
@@ -79,9 +82,24 @@ def event_names(keys, cache):
     return names, version
 
 
+UNITS = "137438953472"  # collection « units » de /data
+
+
+def unit_keys(ids, cache):
+    """Clé de texte du nom de chaque personnage. Lecture lourde : seulement si un personnage est nouveau."""
+    known = cache["unitKeys"]
+    if all(i in known for i in ids):
+        return known
+    game = comlink("/metadata", {})["latestGamedataVersion"]
+    units = comlink("/data", {"payload": {"version": game, "includePveUnits": False, "items": UNITS}, "enums": False}, 300)["units"]
+    wanted = set(ids)
+    found = {u["baseId"]: u["nameKey"] for u in units if u.get("baseId") in wanted and u.get("nameKey")}
+    return {i: found.get(i) or known.get(i) or f"UNIT_{i}_NAME" for i in ids}
+
+
 def read_events(cache):
     raw = [e for e in comlink("/getEvents", {"enums": False}).get("gameEvent", []) if e.get("instance")]
-    names, version = event_names({e.get("nameKey", "") for e in raw}, cache)
+    names, version = event_names({e.get("nameKey", "") for e in raw} | set(cache["unitKeys"].values()), cache)
     now, events = time.time(), []
     for e in raw:
         for run in e["instance"]:
@@ -97,7 +115,7 @@ def read_player():
     if len(code) != 9:
         raise RuntimeError("ALLY_CODE doit contenir vos 9 chiffres")
     p = comlink("/player", {"payload": {"allyCode": code}, "enums": False})
-    return {"id": p["playerId"], "name": p.get("name", ""), "guildId": p.get("guildId", ""), "offset": p.get("localTimeZoneOffsetMinutes")}
+    return m.read_roster(p.get("rosterUnit") or []), {"id": p["playerId"], "name": p.get("name", ""), "guildId": p.get("guildId", ""), "offset": p.get("localTimeZoneOffsetMinutes")}
 
 
 def read_guild(player):
@@ -121,16 +139,30 @@ def explain(error):
     return str(error)
 
 
+def keep_roster(units):
+    global roster
+    with lock:
+        roster = {"at": int(time.time()), "units": units}
+        temp = ROSTER.with_suffix(".tmp")
+        temp.write_text(json.dumps(roster))
+        temp.replace(ROSTER)
+
+
 def refresh():
     """Chaque lecture est indépendante : un échec garde les dernières données connues."""
     with lock:
         cache = dict(state["cache"])
     new, errors = {}, []
     try:
-        new["player"] = read_player()
+        units, new["player"] = read_player()
+        keep_roster(units)
         new["guild"] = read_guild(new["player"])
     except Exception as error:
         errors.append(f"Profil et guilde : {explain(error)}")
+    try:
+        cache["unitKeys"] = new["unitKeys"] = unit_keys([u["id"] for u in roster["units"]], cache)
+    except Exception as error:  # sans gravité : les personnages gardent leur identifiant en attendant
+        log.warning("Noms des personnages non lus : %s", error)
     try:
         new["events"], new["names"], new["version"] = read_events(cache)
     except Exception as error:
@@ -223,10 +255,18 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
-                "guild": cache["guild"], "at": cache["at"], "error": cache["error"], "pending": len(state["outbox"]),
+                "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
+
+
+def modules():
+    with lock:
+        keys, texts, units, at = state["cache"]["unitKeys"], state["cache"]["names"], roster["units"], roster["at"]
+        names = {i: texts.get(k, "") for i, k in keys.items()}
+    return {"at": at, "characters": m.analyse(units, names), "limits": m.LIMITS, "slots": m.SLOTS, "stats": m.STATS, "colors": m.COLORS,
+            "sets": {k: name for k, (name, _) in m.SETS.items()}}
 
 
 def leads(value):
@@ -323,6 +363,10 @@ def act(path, body):
                 state["done"].pop(body["id"], None)
         elif path == "/api/settings":
             set_settings(body)
+        elif path == "/api/favorite":
+            ident = str(body["id"])[:80]
+            rest = [f for f in state["favorites"] if f != ident]
+            state["favorites"] = [*rest, ident][-300:] if body["on"] else rest
         elif path == "/api/custom":
             set_custom(body)
         elif path == "/api/background/delete":
@@ -364,6 +408,8 @@ class Handler(BaseHTTPRequestHandler):
         path = urlparse(self.path).path
         if path == "/api/state":
             self.reply(200, view())
+        elif path == "/api/mods":
+            self.reply(200, modules())
         elif path == "/api/health":
             self.reply(200, {"ok": True})
         elif path in FILES:

@@ -36,6 +36,16 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 | Raids | Saisis dans l'application |
 | Guerres et batailles de territoire | Phase en cours saisie une fois, suivantes calculées : 3 × 24 h, 6 × 24 h ou 4 × 36 h (Geonosis) |
 
+## Modules
+
+La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux.
+
+- **Améliorer** : modules qui atteignent le seuil de vitesse de leur couleur, puis modules à calibrer.
+- **Remplacer** : emplacements vides, moins de 5 points, vitesse trop basse, flèche sans vitesse, niveau inférieur à 15, ensemble incomplet.
+- **Trier** : vendre, garder ou améliorer un module saisi à la main, et personnages sur qui il serait plus rapide.
+
+Les seuils sont dans `LIMITS` (`app/mods.py`). Ce sont des conventions de joueurs, pas des règles du jeu.
+
 ## Mise à jour
 
 Redéployer la stack : `pull_policy: build` reconstruit l'image avec le dernier code. Les réglages restent dans `/volume1/docker/swgoh/data/state.json`.

@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 os.environ["DATA_DIR"] = tempfile.mkdtemp()
 os.environ["TZ"] = "Europe/Paris"
 sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
+import mods as m
 import schedule as s
 import server
 
@@ -118,6 +119,74 @@ class Phases(unittest.TestCase):
         server.STATE.write_text(json.dumps(old))
         rule = server.load()["settings"]["rules"]["tb"]; server.STATE.unlink()
         self.assertEqual((rule["leads"], rule["ask"]), ([60], True))
+
+
+def raw(kind="451", tier=1, level=15, speed=0, rolls=1, primary=49, extra=(), tries=0):
+    """Module au format de Comlink."""
+    stat = lambda i, v: {"unitStatId": i, "statValueDecimal": str(int(v * 10000)), "unscaledDecimalValue": str(int(v * 10**8))}
+    second = ([{"stat": stat(5, speed), "statRolls": rolls}] if speed else []) + [{"stat": stat(i, v), "statRolls": n} for i, v, n in extra]
+    return {"definitionId": kind, "tier": tier, "level": level, "rerolledCount": tries, "primaryStat": {"stat": stat(primary, 0.0588)}, "secondaryStat": second}
+
+
+def unit(mods, ident="VADER", gear=13, relic=9, level=85):
+    return {"definitionId": ident + ":SEVEN_STAR", "currentLevel": level, "currentTier": gear, "relic": {"currentTier": relic}, "equippedStatMod": mods}
+
+
+class Modules(unittest.TestCase):
+    def step(self, gear=13, **kw):
+        return m.upgrade(m.read_mod(raw(**kw)), gear)
+
+    def test_lecture(self):
+        mod = m.read_mod(raw("463", 4, speed=17, rolls=4, extra=[(48, 0.0592, 2)]))
+        self.assertEqual((mod["set"], mod["dots"], mod["slot"], mod["tier"]), (4, 6, 3, 4))
+        self.assertEqual(mod["stats"], [[5, 17, 4], [48, 5.92, 2]])
+
+    def test_personnages_retenus(self):
+        ship = {**unit([]), "relic": None}
+        roster = m.read_roster([unit([]), ship, unit([], "BB8", level=40)])
+        self.assertEqual([(c["id"], c["relic"]) for c in roster], [("VADER", 7)])
+
+    def test_seuils_du_guide(self):
+        table = {1: (4, 5), 2: (5, 7), 3: (5, 9), 4: (5, 12), 5: (9, 15)}
+        for tier, (low, high) in table.items():
+            got = [m.verdict(tier, v) for v in range(32)]
+            self.assertEqual((got.count("sell"), got.index("upgrade")), (low + 1, high))
+
+    def test_ameliorer(self):
+        self.assertEqual(self.step(tier=3, speed=9), ("slice", "Améliorer en violet"))
+        self.assertEqual(self.step(tier=3, speed=9, level=12), ("slice", "Monter au niveau 15, puis améliorer en violet"))
+        self.assertIsNone(self.step(tier=3, speed=8))
+        self.assertEqual(self.step(tier=5, speed=15), ("slice", "Passer en Type VI"))
+        self.assertIsNone(self.step(tier=5, speed=15, gear=11))
+
+    def test_calibrer(self):
+        kw = dict(kind="461", tier=5, speed=19, extra=[(48, 0.05, 4), (42, 10, 1), (18, 0.04, 2)])
+        self.assertEqual(self.step(rolls=4, **kw), ("reroll", "Calibrer : ténacité (2 tirages)"))
+        self.assertIsNone(self.step(rolls=5, **kw))
+        self.assertIsNone(self.step(rolls=4, tries=3, **kw))
+
+    def test_points_faibles(self):
+        mods = [raw("451", speed=15, tier=5), raw("452", primary=48), raw("453", tier=5, speed=6, level=12), raw("444", speed=9), raw("155", speed=12, tier=4, level=12)]
+        found = m.problems(m.read_roster([unit(mods)])[0])
+        self.assertEqual([(slot, text) for _, slot, text in found], [
+            (2, "attaque au lieu de vitesse"), (3, "vitesse 6, trop basse"), (4, "seulement 4 points"), (5, "niveau 12, à monter à 15"),
+            (6, "aucun module"), (0, "Ensemble Santé incomplet : 1 module sur 2")])
+
+    def test_favoris(self):
+        server.state = server.defaults()
+        server.act("/api/favorite", {"id": "VADER", "on": True}); server.act("/api/favorite", {"id": "VADER", "on": True})
+        self.assertEqual(server.view()["favorites"], ["VADER"])
+        server.act("/api/favorite", {"id": "VADER", "on": False}); self.assertEqual(server.state["favorites"], [])
+
+    def test_noms_relus_seulement_si_nouveau(self):
+        calls, old = [], server.comlink
+        server.comlink = lambda path, body, timeout=0: calls.append(path) or {"latestGamedataVersion": "1", "units": [{"baseId": "VADER", "nameKey": "UNIT_V_NAME_V2"}]}
+        try:
+            keys = server.unit_keys(["VADER", "NEUF"], {"unitKeys": {}})
+            self.assertEqual(keys, {"VADER": "UNIT_V_NAME_V2", "NEUF": "UNIT_NEUF_NAME"})
+            calls.clear(); server.unit_keys(["VADER"], {"unitKeys": keys}); self.assertEqual(calls, [])
+        finally:
+            server.comlink = old
 
 
 class Ntfy(BaseHTTPRequestHandler):
