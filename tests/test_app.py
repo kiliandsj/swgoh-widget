@@ -79,6 +79,14 @@ class Horaires(unittest.TestCase):
         self.assertEqual([i["note"] for i in items if i["cat"] == "challenges"], ["7 défis, sim multiple"])
         self.assertEqual([i["title"] for i in items if i["cat"] == "events"], [names[-1]])
 
+    def test_conquete_sans_case(self):
+        now = at(2026, 12, 27, 11)
+        ev = lambda i, name: {"id": i, "type": 1, "name": name, "start": now - s.DAY, "end": now + 5 * s.DAY}
+        events = [ev("a", "Conquête"), ev("b", "Événement Récompenses doublées !"), ev("c", "Coven des ombres")]
+        done = {f"ev-{e['id']}@{e['end']}": now for e in events}  # une conquête déjà cochée revient dans « En cours »
+        found = {i["title"]: (i["ongoing"], i["done"]) for i in day(now, now + s.DAY, cache={"events": events}, done=done) if i["cat"] == "events"}
+        self.assertEqual(found, {"Conquête": (True, False), "Événement Récompenses doublées !": (True, False), "Coven des ombres": (False, True)})
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 

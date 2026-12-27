@@ -126,6 +126,12 @@ def is_challenge(event):
         or name in ("chasseur de primes", "matériaux de capacité de vaisseau")
 
 
+def is_ongoing(event):
+    """Événement suivi sur la durée ou simple bonus : rien à cocher comme fait."""
+    name = event["name"].lower().strip()
+    return "conquest" in event["id"].lower() or name.startswith("conquête") or "récompenses doublées" in name
+
+
 def event_items(events):
     challenges = {}  # les défis d'une même échéance se font en un seul sim multiple
     for event in events:
@@ -134,7 +140,7 @@ def event_items(events):
         elif event["type"] == GAC:
             yield from gac_items(event["start"], event["end"])
         elif event["end"] < PERMANENT:
-            yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"])
+            yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"], ongoing=is_ongoing(event))
     for end, group in challenges.items():
         if end < PERMANENT:
             count = len({e["id"] for e in group})
@@ -203,7 +209,7 @@ def build(settings, customs, cache, done, lo, hi):
              *event_items(cache.get("events") or []), *custom_items(customs, tz, lo, hi)]
     unique = {i["id"]: i for i in found if i["end"] >= lo and i["start"] <= hi}
     for i in unique.values():
-        i["done"] = i["auto"] or i["id"] in done
+        i["done"] = i["auto"] or (i["id"] in done and not i.get("ongoing"))
     return sorted(unique.values(), key=lambda i: (i["end"], i["title"]))
 
 

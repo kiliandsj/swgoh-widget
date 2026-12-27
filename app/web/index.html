@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=3">
+<link rel="stylesheet" href="assets/style.css?v=4">
 </head>
 <body>
 <div class="wrap">
@@ -54,7 +54,7 @@ function row(i){
   return `<div class="row ${who(i.cat)} ${i.done?"done":""}"><span class="badge">${ic(i.cat)}</span>
   <div class="t"><b>${esc(i.title)}</b>${i.note?`<small>${esc(i.note)}</small>`:""}${part===null?"":`<div class="meter"><i style="width:${Math.min(100,Math.max(0,part*100)).toFixed(1)}%"></i></div>`}</div>
   <div class="left ${left<2*H&&!i.done?"soon":""}"><strong>${span(left)}</strong><small>${moment?"à":"fin"} ${when(i.end)}</small></div>
-  <button class="tick" data-done="${esc(i.id)}" aria-pressed="${i.done}" ${i.auto?"disabled":""} aria-label="${i.done?"Fait":"Marquer comme fait"} : ${esc(i.title)}"><span>${ic("check")}</span></button></div>`}
+  ${i.ongoing?"":`<button class="tick" data-done="${esc(i.id)}" aria-pressed="${i.done}" ${i.auto?"disabled":""} aria-label="${i.done?"Fait":"Marquer comme fait"} : ${esc(i.title)}"><span>${ic("check")}</span></button>`}</div>`}
 const at=i=>i.start===i.end?i.end:i.start;
 function comingRow(i){return `<div class="row ${who(i.cat)}"><span class="badge">${ic(i.cat)}</span><div class="t"><b>${esc(i.title)}</b>${i.note?`<small>${esc(i.note)}</small>`:""}</div><div class="left"><strong>${span(at(i)-now())}</strong><small>${when(at(i))}</small></div></div>`}
 const filter=(n)=>`<div class="chips" role="radiogroup" aria-label="Afficher">${[["all","Tout",""],["me","Moi","me"],["guild","Guilde","guild"]].map(([v,l,c])=>`<label class="${c}"><input type="radio" name="own" value="${v}" ${own===v?"checked":""}><span class="${c?"key":""}">${l}${n?` ${n(v)}`:""}</span></label>`).join("")}</div>`;
@@ -67,16 +67,16 @@ function marks(){
   return Object.values(g).sort((a,b)=>a.t-b.t)}
 const R={me:152,guild:190},pt=(r,t)=>{const a=(t-now())/D*2*Math.PI;return[200+r*Math.sin(a),200-r*Math.cos(a)]};
 function dial(){
-  const list=marks(),n=now(),first=list.find(m=>m.items.some(i=>i.start<i.end&&!i.done)),sel=list.find(m=>m.k===orb)||first;
+  const list=marks(),n=now(),todo=m=>m.items.filter(i=>!i.done),first=list.find(m=>todo(m).some(i=>i.start<i.end))||list.find(m=>todo(m).length)||list[0],sel=list.find(m=>m.k===orb)||first;
   let hours="";const h0=Math.ceil(n/H)*H;for(let t=h0;t<n+D-1200;t+=H){const h=+fmt(t,{hour:"2-digit",hour12:false}).replace(/\D/g,"")%24;if(h%3||t<n+1500)continue;const[x,y]=pt(174,t);hours+=`<text x="${x}" y="${y}">${h} h</text>`}
   const arc=sel?(()=>{const r=R[sel.w],[x,y]=pt(r,sel.t);return `<path class="left ${sel.w}" d="M200 ${200-r}A${r} ${r} 0 ${sel.t-n>D/2?1:0} 1 ${x} ${y}"/>`})():"";
-  const names=sel?sel.items.filter(i=>!i.done||sel.items.every(x=>x.done)).map(i=>i.title):[],dead=sel?.items.some(i=>i.start<i.end);
-  return `<div class="dial"><img src="assets/planet.webp" alt="" width="1200" height="1200"><div class="core ${sel?.w||""}">${sel?`<div class="big">${span(sel.t-n)}</div><div class="what">${esc(names.join(", "))}</div><small>${dead?"fin":"à"} ${when(sel.t)}</small>`:`<div class="big">Libre</div><small>Rien dans les 24 heures</small>`}</div>
+  const shown=sel?todo(sel).length?todo(sel):sel.items:[],names=shown.map(i=>i.title),dead=shown.some(i=>i.start<i.end),what=names.length>2?`${names[0]} et ${names.length-1} autres`:names.join(", ");
+  return `<div class="dial"><img src="assets/planet.webp" alt="" width="1200" height="1200"><div class="core ${sel?.w||""}">${sel?`<div class="big">${span(sel.t-n)}</div><div class="what">${esc(what)}</div><small>${dead?"fin ":dayKey(sel.t)===dayKey(now())?"à ":""}${when(sel.t)}</small>`:`<div class="big">Libre</div><small>Rien dans les 24 heures</small>`}</div>
   <svg class="orb" viewBox="0 0 400 400" role="group" aria-label="Échéances des 24 prochaines heures">${["me","guild"].map(w=>`<circle class="ring ${w}" cx="200" cy="200" r="${R[w]}"/>`).join("")}<path d="M200 8V52" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>${hours}${arc}
-  ${list.map(m=>{const[x,y]=pt(R[m.w],m.t),dl=m.items.some(i=>i.start<i.end);return `<g class="mk ${m.w} ${m.items.every(i=>i.done)?"ok":""} ${m===sel?"on":""}" data-orb="${m.k}" tabindex="0" role="button" aria-label="${esc(m.items.map(i=>i.title).join(", "))}, ${when(m.t)}"><circle class="hit" cx="${x}" cy="${y}" r="17"/><circle class="d" cx="${x}" cy="${y}" r="${dl?9:5.5}"/></g>`}).join("")}</svg></div>`}
+  ${list.map(m=>{const[x,y]=pt(R[m.w],m.t),dl=(todo(m).length?todo(m):m.items).some(i=>i.start<i.end);return `<g class="mk ${m.w} ${m.items.every(i=>i.done)?"ok":""} ${m===sel?"on":""}" data-orb="${m.k}" tabindex="0" role="button" aria-label="${esc(m.items.map(i=>i.title).join(", "))}, ${when(m.t)}"><circle class="hit" cx="${x}" cy="${y}" r="17"/><circle class="d" cx="${x}" cy="${y}" r="${dl?9:5.5}"/></g>`}).join("")}</svg></div>`}
 const views={
 today(){
-  const all=live(),pend=all.filter(i=>!i.done),todo=pend.filter(mine),done=all.filter(i=>i.done&&mine(i)),slots={};
+  const cur=live(),all=cur.filter(i=>!i.ongoing),long=cur.filter(i=>i.ongoing&&mine(i)),pend=all.filter(i=>!i.done),todo=pend.filter(mine),done=all.filter(i=>i.done&&mine(i)),slots={};
   for(const i of coming().filter(i=>at(i)<now()+D&&mine(i)))(slots[at(i)]??=[]).push(i);
   const busy=c=>S.items.some(i=>c.includes(i.cat)&&i.start<=now()&&i.end>now()),add=[...busy(["raid"])?[]:[["raid","Raid"]],...busy(["tw","tb"])?[]:[["tw","Guerre"],["tb","Bataille"]]],last=S.guild.raid;
   return `${S.error?`<div class="note"><b>Données du jeu incomplètes.</b> Les horaires calculés restent justes.<br><small>${esc(S.error)}</small></div>`:""}
@@ -84,7 +84,8 @@ today(){
   <div class="top"><div id="dial">${dial()}</div>
   <section class="side"><div class="hrow"><h2>À faire</h2>${filter(v=>pend.filter(i=>v==="all"||who(i.cat)===v).length)}</div><div class="list">${todo.map(row).join("")||'<div class="empty">Tout est fait.</div>'}</div>
   ${!add.length||own==="me"?"":`<div class="bar guild" style="margin-top:12px"><span style="flex-basis:100%">Lancé dans le jeu ?</span>${add.map(([c,l])=>`<button class="btn" data-new="${c}">${ic(c)}${l}</button>`).join("")}</div>`}
-  ${done.length?`<button class="btn bare" data-showdone aria-expanded="${showDone}">${showDone?"Masquer":"Voir"} ce qui est fait (${done.length})</button>${showDone?`<div class="list">${done.map(row).join("")}</div>`:""}`:""}</section></div>
+  ${done.length?`<button class="btn bare" data-showdone aria-expanded="${showDone}">${showDone?"Masquer":"Voir"} ce qui est fait (${done.length})</button>${showDone?`<div class="list">${done.map(row).join("")}</div>`:""}`:""}
+  ${long.length?`<div class="hrow gap"><h2>En cours</h2></div><div class="list">${long.map(row).join("")}</div>`:""}</section></div>
   <section class="gap"><div class="hrow"><h2>Dans les 24 heures</h2></div><div class="slots">${Object.entries(slots).map(([t,l])=>`<div class="slot"><h3>${when(+t)}<span>dans ${span(t-now())}</span></h3><ul>${l.map(i=>`<li class="${who(i.cat)}">${ic(i.cat)}<div>${i.start<i.end?"Début : ":""}${esc(i.title)}${i.note&&i.cat==="energy"?`<small>${esc(i.note)}</small>`:""}</div></li>`).join("")}</ul></div>`).join("")||'<div class="empty">Rien de prévu.</div>'}</div>
   ${last?`<p class="hint">Dernier raid terminé : ${when(last.end)}, votre score : ${last.score.toLocaleString("fr-FR")}.</p>`:""}</section>`},
 line(){
