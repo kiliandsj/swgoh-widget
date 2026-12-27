@@ -4,6 +4,7 @@ services:
     restart: unless-stopped
     environment:
       APP_NAME: echeances-swgoh-perso
+      PORT: 3000
   app:
     build: https://github.com/kiliandsj/swgoh-widget.git#main
     image: echeances-swgoh

@@ -114,6 +114,12 @@ def read_guild(player):
     return {"name": (g.get("profile") or {}).get("name", ""), "reset": seconds(g.get("nextChallengesRefresh")), "tickets": tickets, "raid": last}
 
 
+def explain(error):
+    if isinstance(getattr(error, "reason", None), ConnectionRefusedError):
+        return "Comlink n'est pas encore prêt, nouvel essai automatique"
+    return str(error)
+
+
 def refresh():
     """Chaque lecture est indépendante : un échec garde les dernières données connues."""
     with lock:
@@ -123,11 +129,11 @@ def refresh():
         new["player"] = read_player()
         new["guild"] = read_guild(new["player"])
     except Exception as error:
-        errors.append(f"Profil et guilde : {error}")
+        errors.append(f"Profil et guilde : {explain(error)}")
     try:
         new["events"], new["names"], new["version"] = read_events(cache)
     except Exception as error:
-        errors.append(f"Événements : {error}")
+        errors.append(f"Événements : {explain(error)}")
     new["error"] = " | ".join(errors)
     if len(errors) < 2:
         new["at"] = int(time.time())
@@ -180,6 +186,19 @@ def tick(now=None):
         with lock:
             state["outbox"].remove(entry)
             save()
+
+
+def keep_fresh():
+    """Relit le jeu toutes les 15 minutes. Après un échec : 15 s, 30 s, 60 s... (Comlink démarre après nous)."""
+    pause = 15
+    while True:
+        try:
+            refresh()
+        except Exception:
+            log.exception("Erreur de lecture")
+        failed = bool(state["cache"]["error"])
+        time.sleep(pause if failed else REFRESH)
+        pause = min(pause * 2, REFRESH) if failed else 15
 
 
 def loop(work, pause):
@@ -348,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    threading.Thread(target=loop, args=(refresh, REFRESH), daemon=True).start()
+    threading.Thread(target=keep_fresh, daemon=True).start()
     threading.Thread(target=loop, args=(tick, 30), daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
     log.info("Application prête sur le port %s", port)

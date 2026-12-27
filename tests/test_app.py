@@ -139,6 +139,16 @@ class Envoi(unittest.TestCase):
         server.set_settings({"ntfy": {"server": "https://b.fr", "topic": "x"}})
         self.assertEqual(server.state["settings"]["ntfy"]["token"], "")
 
+    def test_comlink_pas_encore_pret(self):
+        old, server.COMLINK = server.COMLINK, "http://127.0.0.1:1"
+        os.environ["ALLY_CODE"] = "123456789"
+        try:
+            server.refresh()
+        finally:
+            server.COMLINK = old
+        self.assertIn("pas encore prêt", server.state["cache"]["error"])
+        self.assertEqual(server.state["cache"]["at"], 0)
+
 
 if __name__ == "__main__":
     unittest.main()
