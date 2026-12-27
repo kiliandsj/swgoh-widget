@@ -29,7 +29,7 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 ## Mise à jour
 
-Reconstruire la stack sans cache. Les réglages restent dans `/volume1/docker/swgoh/data/state.json`.
+Redéployer la stack : `pull_policy: build` reconstruit l'image avec le dernier code. Les réglages restent dans `/volume1/docker/swgoh/data/state.json`.
 
 ## Tests
 

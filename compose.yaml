@@ -8,6 +8,7 @@ services:
   app:
     build: https://github.com/kiliandsj/swgoh-widget.git#main
     image: echeances-swgoh
+    pull_policy: build # récupère la dernière version à chaque déploiement
     restart: unless-stopped
     user: "1000:10"
     depends_on: [comlink]

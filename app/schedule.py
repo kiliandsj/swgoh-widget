@@ -113,10 +113,19 @@ def gac_items(start, end):
         week += 7 * DAY
 
 
+def is_challenge(event):
+    """Défis du jour, personnages et vaisseaux. Certains n'ont pas « Défi » dans leur nom."""
+    ident, name = event["id"].lower(), event["name"].lower().strip()
+    if "galactic" in ident or "galactique" in name:
+        return False
+    return ident.startswith("challenge_") or ("ship" in ident and "challenge" in ident) or name.startswith("défi ") \
+        or name in ("chasseur de primes", "matériaux de capacité de vaisseau")
+
+
 def event_items(events):
     challenges = {}  # les défis d'une même échéance se font en un seul sim multiple
     for event in events:
-        if event["id"].lower().startswith("challenge_"):
+        if is_challenge(event):
             challenges.setdefault(event["end"], []).append(event)
         elif event["type"] == GAC:
             yield from gac_items(event["start"], event["end"])

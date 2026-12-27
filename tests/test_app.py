@@ -70,6 +70,15 @@ class Horaires(unittest.TestCase):
         done = day(now, now + s.DAY, cache={"events": events}, done={found[0]["id"]: now})
         self.assertEqual([i["done"] for i in done if i["cat"] == "challenges"], [True, False])
 
+    def test_defis_de_la_capture(self):
+        now = at(2026, 12, 27, 10)
+        names = ["Chasseur de primes", "Défi d'équipement TAC", "Défi droïdes d'entraînement", "Défi matériaux de capacité", "Défi équipement AGI",
+                 "Défi équipement VIG", "Matériaux de capacité de vaisseau", "Événement Récompenses doublées !"]
+        events = [{"id": f"x{n}", "type": 1, "name": t, "start": now - 3600, "end": at(2026, 12, 28, 1)} for n, t in enumerate(names)]
+        items = day(now, now + s.DAY, cache={"events": events})
+        self.assertEqual([i["note"] for i in items if i["cat"] == "challenges"], ["7 défis, sim multiple"])
+        self.assertEqual([i["title"] for i in items if i["cat"] == "events"], [names[-1]])
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 
