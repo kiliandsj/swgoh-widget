@@ -221,7 +221,8 @@ def view():
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
         return {"now": now, "items": items, "settings": public, "customs": state["customs"], "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
-                "guild": cache["guild"], "at": cache["at"], "error": cache["error"], "pending": len(state["outbox"])}
+                "guild": cache["guild"], "at": cache["at"], "error": cache["error"], "pending": len(state["outbox"]),
+                "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
 
 
 def leads(value):
@@ -311,6 +312,8 @@ def act(path, body):
             set_settings(body)
         elif path == "/api/custom":
             set_custom(body)
+        elif path == "/api/background/delete":
+            BACKGROUND.unlink(missing_ok=True)
         elif path == "/api/custom/delete":
             state["customs"] = [c for c in state["customs"] if c["id"] != body["id"]]
         else:
@@ -318,17 +321,28 @@ def act(path, body):
         save()
 
 
-FILES = {"/": ("index.html", "text/html; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml"),
+BACKGROUND = DATA / "background"
+IMAGES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png", b"RIFF": "image/webp"}
+
+
+def image_type(data):
+    kind = next((k for magic, k in IMAGES.items() if data.startswith(magic)), None)
+    return None if kind == "image/webp" and data[8:12] != b"WEBP" else kind
+
+
+TYPES = {".webp": "image/webp", ".woff2": "font/woff2", ".css": "text/css; charset=utf-8"}
+ASSETS = {f"/assets/{f.name}": (f"assets/{f.name}", TYPES[f.suffix]) for f in (WEB / "assets").iterdir() if f.suffix in TYPES}
+FILES = {**ASSETS, "/": ("index.html", "text/html; charset=utf-8"), "/icon.svg": ("icon.svg", "image/svg+xml"),
          "/icon.png": ("icon.png", "image/png"), "/manifest.webmanifest": ("manifest.webmanifest", "application/manifest+json")}
 
 
 class Handler(BaseHTTPRequestHandler):
-    def reply(self, code, body, kind="application/json"):
+    def reply(self, code, body, kind="application/json", cache="no-cache"):
         body = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
         self.send_header("Content-Type", kind)
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Cache-Control", cache)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(body)
@@ -340,13 +354,19 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/health":
             self.reply(200, {"ok": True})
         elif path in FILES:
-            self.reply(200, (WEB / FILES[path][0]).read_bytes(), FILES[path][1])
+            self.reply(200, (WEB / FILES[path][0]).read_bytes(), FILES[path][1], "max-age=604800" if path in ASSETS else "no-cache")
+        elif path == "/api/background" and BACKGROUND.exists():
+            data = BACKGROUND.read_bytes()
+            self.reply(200, data, image_type(data) or "application/octet-stream", "max-age=604800")
         else:
             self.reply(404, {"error": "Introuvable"})
 
     def do_POST(self):
+        kind = self.headers.get("Content-Type", "").split(";")[0]
+        if urlparse(self.path).path == "/api/background":
+            return self.save_background(kind)
         # Un site tiers ne peut pas envoyer ce type de contenu sans autorisation du navigateur.
-        if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+        if kind != "application/json":
             return self.reply(415, {"error": "JSON attendu"})
         try:
             size = int(self.headers.get("Content-Length") or 0)
@@ -360,6 +380,17 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": str(error)})
         except OSError as error:
             self.reply(502, {"error": f"Service injoignable : {error}"})
+
+    def save_background(self, kind):
+        size = int(self.headers.get("Content-Length") or 0)
+        if kind not in IMAGES.values() or not 0 < size <= 12_000_000:
+            self.close_connection = True
+            return self.reply(400, {"error": "Image JPEG, PNG ou WebP de 12 Mo au maximum"})
+        data = self.rfile.read(size)
+        if not image_type(data):
+            return self.reply(400, {"error": "Ce fichier n'est pas une image reconnue"})
+        BACKGROUND.write_bytes(data)
+        self.reply(200, view())
 
     def log_message(self, *args):
         pass

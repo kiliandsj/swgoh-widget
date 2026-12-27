@@ -36,3 +36,8 @@ Redéployer la stack : `pull_policy: build` reconstruit l'image avec le dernier 
 ```sh
 python3 -m unittest tests/test_app.py
 ```
+
+## Illustrations
+
+La planète et le ciel sont des images originales, calculées pour ce projet. Police Barlow (OFL) et icônes Lucide (ISC) : voir `LICENCES`.
+Une image de fond personnelle peut être choisie dans Réglages ; elle reste dans le dossier de données du NAS.
