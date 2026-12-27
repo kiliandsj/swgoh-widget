@@ -78,12 +78,12 @@ const views={
 today(){
   const all=live(),pend=all.filter(i=>!i.done),todo=pend.filter(mine),done=all.filter(i=>i.done&&mine(i)),slots={};
   for(const i of coming().filter(i=>at(i)<now()+D&&mine(i)))(slots[at(i)]??=[]).push(i);
-  const raid=S.items.some(i=>i.cat==="raid"&&i.end>now()),last=S.guild.raid;
+  const busy=c=>S.items.some(i=>c.includes(i.cat)&&i.start<=now()&&i.end>now()),add=[...busy(["raid"])?[]:[["raid","Raid"]],...busy(["tw","tb"])?[]:[["tw","Guerre"],["tb","Bataille"]]],last=S.guild.raid;
   return `${S.error?`<div class="note"><b>Données du jeu incomplètes.</b> Les horaires calculés restent justes.<br><small>${esc(S.error)}</small></div>`:""}
   ${S.gameReset&&S.gameReset!==S.settings.reset?`<div class="note">Votre profil indique un reset à ${S.gameReset}, l'application utilise ${S.settings.reset}. <button class="btn bare" data-reset="${S.gameReset}">Utiliser ${S.gameReset}</button></div>`:""}
   <div class="top"><div id="dial">${dial()}</div>
   <section class="side"><div class="hrow"><h2>À faire</h2>${filter(v=>pend.filter(i=>v==="all"||who(i.cat)===v).length)}</div><div class="list">${todo.map(row).join("")||'<div class="empty">Tout est fait.</div>'}</div>
-  ${raid||own==="me"?"":`<div class="bar guild" style="margin-top:12px"><button class="btn" data-new="raid">${ic("raid")}Un raid est lancé</button></div>`}
+  ${!add.length||own==="me"?"":`<div class="bar guild" style="margin-top:12px"><span style="flex-basis:100%">Lancé dans le jeu ?</span>${add.map(([c,l])=>`<button class="btn" data-new="${c}">${ic(c)}${l}</button>`).join("")}</div>`}
   ${done.length?`<button class="btn bare" data-showdone aria-expanded="${showDone}">${showDone?"Masquer":"Voir"} ce qui est fait (${done.length})</button>${showDone?`<div class="list">${done.map(row).join("")}</div>`:""}`:""}</section></div>
   <section class="gap"><div class="hrow"><h2>Dans les 24 heures</h2></div><div class="slots">${Object.entries(slots).map(([t,l])=>`<div class="slot"><h3>${when(+t)}<span>dans ${span(t-now())}</span></h3><ul>${l.map(i=>`<li class="${who(i.cat)}">${ic(i.cat)}<div>${i.start<i.end?"Début : ":""}${esc(i.title)}${i.note&&i.cat==="energy"?`<small>${esc(i.note)}</small>`:""}</div></li>`).join("")}</ul></div>`).join("")||'<div class="empty">Rien de prévu.</div>'}</div>
   ${last?`<p class="hint">Dernier raid terminé : ${when(last.end)}, votre score : ${last.score.toLocaleString("fr-FR")}.</p>`:""}</section>`},
@@ -103,13 +103,13 @@ line(){
   <div class="scroll" tabindex="0" aria-label="Frise chronologique"><div class="canvas" style="width:${w}px">${grid}<div class="now" style="left:${x(now())}px"></div><div class="axis">${marks}</div>
   ${lanes.map(l=>`<div class="lane ${l.own?"own":who(l.c)}" style="height:${l.n*36+8}px">${l.list.map(i=>{const a=`data-pick="${esc(i.id)}" aria-label="${esc(i.title)}, ${i.start===i.end?"":"fin "}${when(i.end)}"`,cls=i.done?"d":i.end<now()?"past":"";
     if(i.start===i.end)return `<button class="dot ${cls}" ${a} style="left:${x(i.end)}px"></button>`;
-    const l=Math.max(0,x(i.start)),r=Math.min(w,x(i.end));return `<button class="seg ${cls}" ${a} style="left:${l+1}px;width:${Math.max(6,r-l-2)}px;top:${i.r*36+8}px">${r-l>60?`<span>${esc(i.title.replace("Grande Arène : ",""))}</span>`:""}</button>`}).join("")}</div>`).join("")}
+    const l=Math.max(0,x(i.start)),r=Math.min(w,x(i.end));return `<button class="seg ${cls}" ${a} style="left:${l+1}px;width:${Math.max(6,r-l-2)}px;top:${i.r*36+8}px">${r-l>60?`<span>${esc(i.title.replace(/^(Grande Arène|Guerre de territoire|Bataille de territoire) : /,""))}</span>`:""}</button>`}).join("")}</div>`).join("")}
   </div></div></div><div class="pick" id="pick"><p class="hint">Touchez un élément pour voir son heure.</p></div>`},
 custom(){
-  const kinds={once:c=>`Fin ${when(c.end)}`+(c.repeatDays?`, tous les ${c.repeatDays} jours`:""),daily:c=>`Chaque jour à ${c.time}`,weekly:c=>c.weekdays.map(d=>["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][d]).join(", ")+` à ${c.time}`,hours:c=>`Toutes les ${c.every} h`};
-  return `<div class="hrow gap"><h2>Ajouter</h2></div><p>Le jeu ne transmet pas les raids ni les événements de guilde. Recopiez ici le temps restant affiché dans le jeu.</p>
+  const kinds={once:c=>`Fin ${when(c.end)}`+(c.repeatDays?`, tous les ${c.repeatDays} jours`:""),daily:c=>`Chaque jour à ${c.time}`,weekly:c=>c.weekdays.map(d=>["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][d]).join(", ")+` à ${c.time}`,hours:c=>`Toutes les ${c.every} h`,phases:c=>{const n=phaseNow(c);return `${n.name}, fin ${when(n.end)}`+(n.n<c.count?`. Tout se termine ${when(n.over)}`:"")}},over=c=>c.kind==="phases"?phaseNow(c).over<now():c.kind==="once"&&c.end<now()&&!c.repeatDays;
+  return `<div class="hrow gap"><h2>Ajouter</h2></div><p>Le jeu ne transmet pas les raids ni les événements de guilde. Recopiez ici le temps restant affiché dans le jeu. Pour une guerre ou une bataille, une seule saisie suffit : les phases suivantes se créent toutes seules.</p>
   <div class="bar"><button class="btn guild" data-new="raid">${ic("raid")}Raid</button><button class="btn guild" data-new="tw">${ic("tw")}Guerre de territoire</button><button class="btn guild" data-new="tb">${ic("tb")}Bataille de territoire</button><button class="btn me" data-new="custom">${ic("custom")}Autre rappel</button></div>
-  <div class="hrow gap"><h2>Mes rappels</h2></div><div class="list">${S.customs.map(c=>`<div class="row ${who(c.cat)}"><span class="badge">${ic(c.cat)}</span><div class="t"><b>${esc(c.title)}</b><small>${c.kind==="once"&&c.end<now()&&!c.repeatDays?"Terminé":esc(kinds[c.kind](c))}${c.leads?" · "+(c.leads.map(lead).join(", ")||"sans notification"):""}</small></div><button class="btn bare" data-edit="${c.id}">Modifier</button></div>`).join("")||'<div class="empty">Aucun rappel pour le moment.</div>'}</div>`},
+  <div class="hrow gap"><h2>Mes rappels</h2></div><div class="list">${S.customs.map(c=>`<div class="row ${who(c.cat)}"><span class="badge">${ic(c.cat)}</span><div class="t"><b>${esc(c.title)}</b><small>${over(c)?"Terminé":esc(kinds[c.kind](c))}${c.leads?" · "+(c.leads.map(lead).join(", ")||"sans notification"):""}</small></div><button class="btn bare" data-edit="${c.id}">Modifier</button></div>`).join("")||'<div class="empty">Aucun rappel pour le moment.</div>'}</div>`},
 settings(){
   const s=S.settings,all=[2880,1440,720,360,180,120,60,30,15,0];
   return `<div class="cols"><section><div class="hrow gap"><h2>Horaires</h2></div><div class="panel"><div class="field"><label for="reset">Réinitialisation des quêtes quotidiennes</label><div class="bar"><input type="time" id="reset" value="${s.reset}"><button class="btn" data-save="reset">Enregistrer</button></div>
@@ -126,6 +126,7 @@ settings(){
   <label class="check"><input type="checkbox" data-r="on" ${r.on?"checked":""}>Me prévenir</label>
   <div class="field"><span>Avant l'échéance</span><div class="chips">${[...new Set([...all,...r.leads])].sort((a,b)=>b-a).map(m=>`<label><input type="checkbox" data-lead="${m}" ${r.leads.includes(m)?"checked":""}><span>${lead(m)}</span></label>`).join("")}</div></div>
   ${["raid","gac","tw","tb","events"].includes(c)?`<label class="check"><input type="checkbox" data-r="start" ${r.start?"checked":""}>Aussi au début</label>`:""}
+  ${r.ask===undefined?"":`<label class="check"><input type="checkbox" data-r="ask" ${r.ask?"checked":""}>À la fin, me demander si le suivant est lancé</label>`}
   <label class="check"><input type="checkbox" data-r="loud" ${r.loud?"checked":""}>Même pendant les heures silencieuses</label></div></details>`}).join("")}</div>
   <div class="hrow gap"><h2>Données du jeu</h2></div><div class="panel"><p>${S.player?`Profil : ${esc(S.player)}. `:""}${S.at?`Dernière lecture : ${when(S.at)}.`:"Aucune lecture réussie."}</p><button class="btn" data-refresh>Actualiser</button></div>
   <div class="hrow gap"><h2>Image de fond</h2></div><div class="panel"><p>Choisissez une image de votre appareil. Elle reste sur votre NAS.</p><div class="bar"><label class="btn">${ic("events")}Choisir une image<input type="file" id="bgfile" accept="image/jpeg,image/png,image/webp" style="position:absolute;width:1px;height:1px;opacity:0"></label>${S.background?'<button class="btn bare" data-nobg>Remettre l\'espace</button>':""}</div></div></section></div>
@@ -137,6 +138,29 @@ function draw(){if(!S)return;head();document.body.classList.toggle("own",!!S.bac
   document.querySelectorAll("nav button").forEach(b=>b.dataset.tab===tab?b.setAttribute("aria-current","page"):b.removeAttribute("aria-current"))}
 
 const NAMES={raid:"Raid",tw:"Guerre de territoire",tb:"Bataille de territoire",custom:""};
+const TW=["Inscription","Défense","Attaque"],phaseName=(cat,n)=>cat==="tw"?TW[n-1]:"Phase "+n;
+function phaseNow(c){const h=c.hours*H,n=Math.min(c.count,c.phase+Math.max(0,Math.ceil((now()-c.end)/h)));return{n,name:phaseName(c.cat,n)+(c.cat==="tb"?" sur "+c.count:""),end:c.end+(n-c.phase)*h,over:c.end+(c.count-c.phase)*h}}
+const leadsField=(cat,L)=>`<div class="field"><span>Me prévenir</span><label class="check"><input type="checkbox" id="f-def" ${L===null?"checked":""}>Comme dans les réglages (${ruleText(S.settings.rules[cat]).toLowerCase()})</label><div class="chips" id="f-leads">${[1440,360,180,60,30,15,0].map(m=>`<label><input type="checkbox" data-l="${m}" ${L?.includes(m)?"checked":""}><span>${lead(m)}</span></label>`).join("")}</div></div>`;
+// Guerre et bataille : la phase en cours et son temps restant suffisent.
+function phaseForm(cat,c){
+  const p=c&&phaseNow(c),left=p?Math.max(0,Math.ceil((p.end-now())/60)*60):0;let count=c?.count||(cat==="tw"?3:6),sel=p?.n||1;
+  $("#dlg").innerHTML=`<form method="dialog"><h2>${NAMES[cat]}</h2>
+  ${cat==="tb"?`<div class="field"><label for="f-map">Carte</label><select id="f-map"><option value="6">Avènement de l'Empire, Hoth</option><option value="4" ${count===4?"selected":""}>Geonosis</option></select></div>`:""}
+  <div class="field"><span>Phase en cours</span><div class="chips guild" role="radiogroup" aria-label="Phase en cours" id="f-phase"></div></div>
+  <div class="field"><span>Temps restant de cette phase</span><div class="bar"><label><input class="num" type="number" inputmode="numeric" min="0" max="36" id="f-h" value="${Math.floor(left/H)||""}" placeholder="0"> h</label><label><input class="num" type="number" inputmode="numeric" min="0" max="59" id="f-m" value="${Math.floor(left%H/60)||""}" placeholder="0"> min</label></div><p class="hint" id="f-sum" aria-live="polite"></p></div>
+  ${leadsField(cat,c?.leads??null)}
+  <div class="bar"><button class="btn main" value="save">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button>${c?'<button class="btn bare" value="delete" formnovalidate style="color:var(--late)">Supprimer</button>':""}</div></form>`;
+  const hours=()=>count===4?36:24,secs=()=>(+$("#f-h").value||0)*H+(+$("#f-m").value||0)*60;
+  const phases=()=>{sel=Math.min(sel,count);$("#f-phase").innerHTML=Array.from({length:count},(_,i)=>`<label><input type="radio" name="phase" value="${i+1}" ${i+1===sel?"checked":""}><span>${cat==="tw"?TW[i]:i+1}</span></label>`).join("")};
+  const sync=()=>{const s=secs();$("#f-leads").hidden=$("#f-def").checked;
+    $("#f-sum").textContent=!s?"Comme affiché dans le jeu.":s>hours()*H?`Une phase dure ${hours()} h au maximum.`:`${phaseName(cat,sel)} : fin ${when(now()+s)}.`+(sel<count?` ${phaseName(cat,count)} : fin ${when(now()+s+(count-sel)*hours()*H)}.`:"")};
+  $("#dlg").onchange=e=>{if(e.target.id==="f-map"){count=+e.target.value;phases()}if(e.target.name==="phase")sel=+e.target.value;sync()};$("#dlg").oninput=sync;phases();sync();
+  $("#dlg form").onsubmit=async e=>{e.preventDefault();const v=e.submitter?.value;if(v==="cancel")return $("#dlg").close();
+    if(v==="delete"){if(await send("custom/delete",{id:c.id},"Rappel supprimé"))$("#dlg").close();return}
+    const s=secs();if(!s)return toast("Indiquez le temps restant");
+    const same=p&&sel===p.n&&count===c.count&&s===left;
+    if(await send("custom",{...(c?{id:c.id}:{}),title:NAMES[cat],cat,kind:"phases",phase:sel,count,hours:hours(),end:same?p.end:Math.round(now()+s),leads:$("#f-def").checked?null:[...document.querySelectorAll("[data-l]:checked")].map(x=>+x.dataset.l)},"Événement enregistré"))$("#dlg").close()};
+  $("#dlg").showModal()}
 function form(cat,c){
   const kind=c?.kind||"once",left=c&&c.kind==="once"?Math.max(0,c.end-now()):0,L=c?.leads??(cat==="custom"?[0]:null);
   const local=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:tz(),year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t*1000)).map(x=>[x.type,x.value]));return p};
@@ -152,7 +176,7 @@ function form(cat,c){
   <div class="field"><span>Me prévenir</span>${cat!=="custom"?`<label class="check"><input type="checkbox" id="f-def" ${L===null?"checked":""}>Comme dans les réglages (${ruleText(S.settings.rules[cat]).toLowerCase()})</label>`:""}<div class="chips" id="f-leads">${[1440,360,180,60,30,15,0].map(m=>`<label><input type="checkbox" data-l="${m}" ${L?.includes(m)?"checked":""}><span>${lead(m)}</span></label>`).join("")}</div></div>
   <div class="bar"><button class="btn main" value="save">Enregistrer</button><button class="btn" value="cancel" formnovalidate>Annuler</button>${c?'<button class="btn bare" value="delete" formnovalidate style="color:var(--late)">Supprimer</button>':""}</div></form>`;
   const sync=()=>{const k=$("#f-kind").value;document.querySelectorAll("[data-k]").forEach(e=>e.hidden=!e.dataset.k.split(" ").includes(k));if($("#f-def"))$("#f-leads").hidden=$("#f-def").checked};
-  $("#dlg").onchange=sync;sync();
+  $("#dlg").onchange=sync;$("#dlg").oninput=null;sync();
   $("#dlg form").onsubmit=async e=>{e.preventDefault();const v=e.submitter?.value;if(v==="cancel")return $("#dlg").close();
     if(v==="delete"){if(await send("custom/delete",{id:c.id},"Rappel supprimé"))$("#dlg").close();return}
     const n=id=>+($("#"+id).value||0),k=$("#f-kind").value,b={title:$("#f-title").value,kind:k,cat,leads:$("#f-def")?.checked?null:[...document.querySelectorAll("[data-l]:checked")].map(x=>+x.dataset.l)};
@@ -170,8 +194,8 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   if(d.tab){tab=d.tab;dirty=false;history.replaceState(null,"","#"+tab);draw();scrollTo(0,0)}
   else if(d.done!==undefined){const i=S.items.find(i=>i.id===d.done);await send("done",{id:d.done,done:!i.done})}
   else if(d.showdone!==undefined){showDone=!showDone;draw()}
-  else if(d.new)form(d.new);
-  else if(d.edit){const c=S.customs.find(c=>c.id===d.edit);form(c.cat,c)}
+  else if(d.new)(d.new==="tw"||d.new==="tb"?phaseForm:form)(d.new);
+  else if(d.edit){const c=S.customs.find(c=>c.id===d.edit);(c.kind==="phases"?phaseForm:form)(c.cat,c)}
   else if(d.reset)send("settings",{reset:d.reset},"Horaire enregistré");
   else if(d.pick){const i=S.items.find(i=>i.id===d.pick);$("#pick").innerHTML=`<div class="list">${i.start>now()&&i.start<i.end?comingRow(i):row(i)}</div>`}
   else if(d.save==="reset")send("settings",{reset:$("#reset").value},"Horaire enregistré");
@@ -186,7 +210,7 @@ document.addEventListener("change",e=>{const t=e.target;if(t.name==="range"){ran
   if(t.name==="own"){own=t.value;orb=null;try{localStorage.own=own}catch{}draw();$(`[name=own][value=${own}]`)?.focus();return}
   if(t.id==="bgfile"){const f=t.files[0];if(!f)return;toast("Envoi…");fetch("api/background",{method:"POST",headers:{"Content-Type":f.type},body:f}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);S=j;draw();toast("Image de fond enregistrée")}).catch(e=>toast(e.message));return}
   const box=t.closest("[data-rule]");if(!box)return;const on=k=>box.querySelector(`[data-r=${k}]`)?.checked||false;
-  send("settings",{rules:{[box.dataset.rule]:{on:on("on"),start:on("start"),loud:on("loud"),leads:[...box.querySelectorAll("[data-lead]:checked")].map(x=>+x.dataset.lead)}}},"Réglage enregistré")});
+  send("settings",{rules:{[box.dataset.rule]:{on:on("on"),start:on("start"),loud:on("loud"),ask:on("ask"),leads:[...box.querySelectorAll("[data-lead]:checked")].map(x=>+x.dataset.lead)}}},"Réglage enregistré")});
 async function poll(){if(document.hidden)return;try{await call("state");if(!dirty&&!$("#dlg").open&&tab!=="line"&&!(tab==="settings"&&$("main").contains(document.activeElement)))draw();else head()}catch{if(!S)$("#main").innerHTML='<div class="note">Le serveur ne répond pas. Vérifiez que Tailscale est actif.</div>'}}
 document.addEventListener("visibilitychange",poll);setInterval(poll,30000);
 call("state").then(draw).catch(()=>poll());

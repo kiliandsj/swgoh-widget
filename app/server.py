@@ -36,7 +36,8 @@ def load():
     state = defaults()
     if STATE.exists():
         saved = json.loads(STATE.read_text())
-        rules = {**state["settings"]["rules"], **saved["settings"].get("rules", {})}
+        kept = saved["settings"].get("rules", {})
+        rules = {cat: {**rule, **kept.get(cat, {})} for cat, rule in state["settings"]["rules"].items()}
         settings = {**state["settings"], **saved["settings"], "rules": rules}
         state = {**state, **saved, "settings": settings, "cache": {**state["cache"], **saved.get("cache", {})}}
     return state
@@ -160,19 +161,22 @@ def tick(now=None):
     with lock:
         settings, since = state["settings"], max(state["tick"] or now, now - 12 * s.HOUR)
         items = s.build(settings, state["customs"], state["cache"], state["done"], since - s.HOUR, now + 8 * s.DAY)
-        alerts = s.due(items, settings["rules"], since, now)
+        alerts = s.due(items, settings["rules"], since, now) + list(s.questions(state["customs"], settings["rules"], since, now))
         if s.is_quiet(settings["quiet"], now, ZoneInfo(settings["tz"])):
             held = [a for a in alerts if not a["loud"]]
-            state["held"] += [{"id": a["id"]} for a in held if not a["moment"]]
+            state["held"] += [{"id": a["id"], "ask": a.get("ask")} for a in held if not a["moment"]]
             alerts = [a for a in alerts if a["loud"]]
         elif state["held"]:  # fin des heures silencieuses : un seul résumé de ce qui reste à faire
             waiting = {h["id"] for h in state["held"]} - {a["id"] for a in alerts}
             alerts += [{"text": s.message(i, now, False), "loud": False} for i in items if i["id"] in waiting and not i["done"] and i["end"] > now]
+            asked = {h["ask"] for h in state["held"] if h.get("ask")}
+            alerts += [q for q in s.questions(state["customs"], settings["rules"], now - s.DAY, now) if q["ask"] in asked]
             state["held"] = []
         if alerts:
             title = "SWGOH" if len(alerts) == 1 else f"SWGOH : {len(alerts)} rappels"
             state["outbox"].append({"at": now, "title": title, "text": "\n".join(a["text"] for a in alerts), "priority": 4 if any(a["loud"] for a in alerts) else 3})
         state["tick"] = now
+        state["customs"] = [c for c in state["customs"] if (s.finish(c) or now) > now - 2 * s.DAY]
         state["done"] = {k: v for k, v in state["done"].items() if v > now - 40 * s.DAY}
         state["outbox"] = [o for o in state["outbox"] if o["at"] > now - s.HOUR]
         waiting = list(state["outbox"])
@@ -245,6 +249,8 @@ def set_settings(body):
         if cat not in s.RULES:
             raise ValueError("Catégorie inconnue")
         new["rules"][cat] = {"on": bool(rule["on"]), "leads": leads(rule["leads"]), "start": bool(rule["start"]), "loud": bool(rule["loud"])}
+        if "ask" in s.RULES[cat]:
+            new["rules"][cat]["ask"] = bool(rule.get("ask"))
     if "ntfy" in body:
         ntfy, url = body["ntfy"], urlparse(body["ntfy"]["server"].strip())
         if url.scheme not in ("http", "https") or not url.hostname:
@@ -275,6 +281,13 @@ def set_custom(body):
         if not start <= end <= now + 400 * s.DAY or not 0 <= repeat <= 366:
             raise ValueError("Dates invalides")
         new.update(start=start, end=end, repeatDays=repeat)
+    elif kind == "phases":
+        end, phase, count, hours = (int(body[k]) for k in ("end", "phase", "count", "hours"))
+        if (count, hours) not in s.FORMATS.get(cat, []) or not 1 <= phase <= count:
+            raise ValueError("Phase inconnue")
+        if not now < end <= now + hours * s.HOUR + 60:
+            raise ValueError(f"Une phase dure {hours} h : vérifiez le temps restant")
+        new.update(end=end, phase=phase, count=count, hours=hours)
     elif kind == "daily":
         s.to_minutes(body["time"])
         new.update(time=body["time"])

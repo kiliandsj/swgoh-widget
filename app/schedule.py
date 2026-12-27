@@ -24,15 +24,19 @@ CATEGORIES = {
     "energy": "Énergie bonus", "shops": "Magasins", "fleetshop": "Magasin de la flotte",
     "arena": "Arène", "fleet": "Arène de la flotte", "custom": "Autres rappels",
 }
+# Guerres et batailles : (nombre de phases, durée d'une phase en heures).
+FORMATS = {"tw": [(3, 24)], "tb": [(6, 24), (4, 36)]}
+TW_PHASES = ["inscription", "défense", "attaque"]
 # leads : minutes avant l'échéance. start : prévenir aussi au début. loud : passe outre les heures silencieuses.
+# ask : à la fin d'un événement de guilde, demander si le suivant est lancé.
 RULES = {
     "quests": {"on": True, "leads": [120], "start": False, "loud": False},
     "challenges": {"on": True, "leads": [120], "start": False, "loud": False},
     "tickets": {"on": True, "leads": [120], "start": False, "loud": False},
-    "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False},
+    "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False, "ask": True},
     "gac": {"on": True, "leads": [180], "start": True, "loud": False},
-    "tw": {"on": True, "leads": [180], "start": True, "loud": False},
-    "tb": {"on": True, "leads": [180], "start": True, "loud": False},
+    "tw": {"on": True, "leads": [180], "start": True, "loud": False, "ask": True},
+    "tb": {"on": True, "leads": [180], "start": True, "loud": False, "ask": True},
     "events": {"on": True, "leads": [1440], "start": True, "loud": False},
     "energy": {"on": True, "leads": [0], "start": False, "loud": False},
     "shops": {"on": False, "leads": [0], "start": False, "loud": False},
@@ -151,6 +155,12 @@ def custom_items(customs, tz, lo, hi):
                 if not step:
                     break
                 start, end = start + step, end + step
+        elif kind == "phases":
+            step = c["hours"] * HOUR
+            for n in range(c["phase"], c["count"] + 1):
+                end = c["end"] + (n - c["phase"]) * step
+                name = TW_PHASES[n - 1] if cat == "tw" else f"phase {n} sur {c['count']}"
+                yield item(ident, cat, f"{title} : {name}", end - step, end, **base)
         elif kind == "hours":
             step = c["every"] * HOUR
             at = c["anchor"] + max(0, (lo - c["anchor"]) // step) * step
@@ -163,6 +173,27 @@ def custom_items(customs, tz, lo, hi):
                 if kind == "daily" or day.weekday() in c["weekdays"]:
                     at = wall(day, minutes, tz)
                     yield item(ident, cat, title, at, at, **base)
+
+
+def finish(c):
+    """Fin d'un événement de guilde saisi, None s'il se répète."""
+    if c.get("cat") not in ("raid", "tw", "tb") or c.get("repeatDays"):
+        return None
+    if c["kind"] == "phases":
+        return c["end"] + (c["count"] - c["phase"]) * c["hours"] * HOUR
+    return c["end"] if c["kind"] == "once" else None
+
+
+def questions(customs, rules, since, now):
+    """Événements de guilde finis dans ]since, now] et sans successeur déjà saisi."""
+    same = lambda a, b: (a == "raid") == (b == "raid")  # une guerre et une bataille n'ont jamais lieu en même temps
+    for c in customs:
+        over, rule = finish(c), rules[c.get("cat", "custom")]
+        if over and c["cat"] == "tw":
+            over += DAY  # le bilan de la guerre dure encore 24 h (swgoh.wiki, Territory War)
+        if over and since < over <= now and rule["on"] and rule.get("ask") and not any(same(o["cat"], c["cat"]) and (finish(o) or 0) > now for o in customs):
+            following = "Un nouveau raid est-il lancé" if c["cat"] == "raid" else "Une guerre ou une bataille est-elle lancée"
+            yield {"id": "ask-" + c["id"], "text": f"{c['title']} : terminé. {following} ? Ajoutez l'événement dans l'application.", "loud": rule["loud"], "moment": False, "ask": c["id"]}
 
 
 def build(settings, customs, cache, done, lo, hi):

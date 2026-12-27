@@ -33,7 +33,8 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 | Quêtes, magasins, énergies, arènes | Calculés depuis l'heure de reset ([wiki](https://swgoh.wiki/wiki/Basic_Information)) |
 | Tickets de raid, reset de guilde, événements | Comlink, toutes les 15 minutes |
 | Phases de Grande Arène | Calculées : inscription 24 h, puis 3 manches de 24 h de défense et 24 h d'attaque |
-| Raids, guerres et batailles de territoire | Saisis dans l'application |
+| Raids | Saisis dans l'application |
+| Guerres et batailles de territoire | Phase en cours saisie une fois, suivantes calculées : 3 × 24 h, 6 × 24 h ou 4 × 36 h (Geonosis) |
 
 ## Mise à jour
 

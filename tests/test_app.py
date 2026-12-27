@@ -83,6 +83,35 @@ class Horaires(unittest.TestCase):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 
 
+class Phases(unittest.TestCase):
+    NOW = at(2026, 12, 27, 10, 36)
+    def tb(self, **kw): return {"id": "t", "title": "Bataille de territoire", "cat": "tb", "kind": "phases", "phase": 4, "count": 6, "hours": 24, "end": at(2026, 12, 27, 19), "leads": None, **kw}
+
+    def test_phases_suivantes(self):
+        found = [i for i in day(self.NOW, self.NOW + 8 * s.DAY, [self.tb()]) if i["cat"] == "tb"]
+        self.assertEqual([i["title"][-13:] for i in found], ["phase 4 sur 6", "phase 5 sur 6", "phase 6 sur 6"])
+        self.assertEqual([i["end"] for i in found], [at(2026, 12, 27 + n, 19) for n in range(3)])
+        self.assertEqual(found[0]["end"], found[1]["start"])
+
+    def test_guerre_et_geonosis(self):
+        war = self.tb(cat="tw", title="Guerre de territoire", phase=1, count=3)
+        self.assertEqual([i["title"].split(" : ")[1] for i in s.custom_items([war], TZ, self.NOW, self.NOW + s.DAY)], ["inscription", "défense", "attaque"])
+        self.assertEqual(s.finish(self.tb(phase=1, count=4, hours=36)) - at(2026, 12, 27, 19), 3 * 36 * 3600)
+
+    def test_saisie_controlee(self):
+        now = int(time.time()); server.state = server.defaults()
+        good = {"title": "B", "cat": "tb", "kind": "phases", "phase": 6, "count": 6, "hours": 24, "end": now + 8 * 3600}
+        server.set_custom(good); self.assertEqual(len(server.state["customs"]), 1)
+        for bad in ({"phase": 7}, {"count": 5}, {"end": now + 30 * 3600}, {"cat": "raid"}, {"end": now - 5}):
+            with self.assertRaises(ValueError): server.set_custom({**good, **bad})
+
+    def test_anciens_reglages_completes(self):
+        old = server.defaults(); old["settings"]["rules"]["tb"] = {"on": True, "leads": [60], "start": False, "loud": False}
+        server.STATE.write_text(json.dumps(old))
+        rule = server.load()["settings"]["rules"]["tb"]; server.STATE.unlink()
+        self.assertEqual((rule["leads"], rule["ask"]), ([60], True))
+
+
 class Ntfy(BaseHTTPRequestHandler):
     got, fail = [], False
     def do_POST(self):
@@ -146,6 +175,37 @@ class Envoi(unittest.TestCase):
         Ntfy.fail = False
         server.tick(at(2026, 12, 27, 14, 3))
         self.assertEqual(len(Ntfy.got), 1)
+
+    def event(self, ident, cat, end): return {"id": ident, "title": cat, "cat": cat, "kind": "once", "start": end - s.DAY, "end": end, "leads": []}
+
+    def test_relance_une_fois_a_la_fin(self):
+        end = at(2026, 12, 27, 19)
+        server.state["customs"] = [{"id": "t", "title": "Bataille de territoire", "cat": "tb", "kind": "phases", "phase": 5, "count": 6, "hours": 24, "end": end - s.DAY, "leads": None}]
+        self.rule("tb", leads=[180], start=True)
+        self.run_between(end - s.DAY - 4 * 3600, end + 3600, 60)
+        self.assertEqual([m["message"].split(" : ", 1)[1][:28] for m in Ntfy.got], ["phase 5 sur 6 : fin dans 3 h", "phase 6 sur 6 : c'est commen", "phase 6 sur 6 : fin dans 3 h", "terminé. Une guerre ou une b"])
+
+    def test_pas_de_relance_si_deja_saisi_ou_coupee(self):
+        end = at(2026, 12, 27, 19)
+        server.state["customs"] = [self.event("a", "tb", end), self.event("b", "tw", end + s.DAY), self.event("r", "raid", end)]
+        self.rule("tb"); self.rule("raid", ask=False)
+        self.run_between(end - 600, end + 600)
+        self.assertEqual(Ntfy.got, [])
+
+    def test_relance_apres_le_bilan_de_la_guerre(self):
+        end = at(2026, 12, 27, 19)
+        server.state["customs"] = [self.event("a", "tw", end)]
+        self.rule("tw")
+        self.run_between(end - 600, end + 600); self.assertEqual(Ntfy.got, [])
+        self.run_between(end + s.DAY - 600, end + s.DAY + 600); self.assertEqual(len(Ntfy.got), 1)
+
+    def test_relance_de_nuit_au_reveil(self):
+        end = at(2026, 12, 28, 2)
+        server.state["customs"] = [self.event("r", "raid", end)]
+        self.rule("raid")
+        self.run_between(end - 600, at(2026, 12, 28, 7, 40), 60)
+        self.assertEqual(len(Ntfy.got), 1); self.assertIn("nouveau raid", Ntfy.got[0]["message"])
+        server.tick(end + 3 * s.DAY); self.assertEqual(server.state["customs"], [])
 
     def test_premier_demarrage_sans_rafale(self):
         for c in s.RULES: self.rule(c)
