@@ -88,6 +88,24 @@ class Horaires(unittest.TestCase):
         found = {i["title"]: (i["ongoing"], i["done"]) for i in day(now, now + s.DAY, cache={"events": events}, done=done) if i["cat"] == "events"}
         self.assertEqual(found, {"Conquête": (True, False), "Événement Récompenses doublées !": (True, False), "Coven des ombres": (False, True)})
 
+    def test_colisee_chaque_jour(self):
+        now = at(2026, 12, 28, 8, 43)
+        found = [i for i in day(now, now + s.DAY) if i["cat"] == "coliseum"]
+        self.assertEqual(found[0]["end"] - now, 11 * 3600 + 17 * 60)  # capture du jeu
+        self.assertEqual(len(found), 2)
+
+    def test_evenement_de_personnage_a_refaire_chaque_jour(self):
+        start, end = at(2026, 12, 29, 20), at(2027, 1, 5, 20)
+        event = {"id": "EVENT_MARQUEE_X", "type": 1, "name": "X", "start": start, "end": end}
+        found = [i for i in day(at(2026, 12, 28), end, cache={"events": [event]}) if i["cat"] == "events"]
+        self.assertEqual([i["start"] for i in found], [start + n * s.DAY for n in range(7)])
+        self.assertEqual(found[-1]["end"], end)
+        starts = [a for i in found for a in s.due([i], s.RULES, i["start"] - 60, i["start"])]
+        self.assertEqual(len(starts), 1)  # annoncé une fois, rappelé chaque jour
+        self.assertEqual(sum(len(s.due([i], s.RULES, i["end"] - 7260, i["end"] - 7200)) for i in found), 7)
+        late = {**event, "start": start - 3600, "end": end - 3600}
+        self.assertEqual([i["end"] - i["start"] for i in s.marquee_items(late, 1200, TZ)][:2], [3600, s.DAY])
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 

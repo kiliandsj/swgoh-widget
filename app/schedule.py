@@ -19,7 +19,7 @@ DAILY = {
 ENERGY_NOTE = {12: "Énergie, modules et cantina", 18: "Énergie et vaisseaux", 21: "Énergie"}
 
 CATEGORIES = {
-    "quests": "Quêtes du jour", "challenges": "Défis", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
+    "quests": "Quêtes du jour", "coliseum": "Colisée", "challenges": "Défis", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
     "tw": "Guerre de territoire", "tb": "Bataille de territoire", "events": "Événements",
     "energy": "Énergie bonus", "shops": "Magasins", "fleetshop": "Magasin de la flotte",
     "arena": "Arène", "fleet": "Arène de la flotte", "custom": "Autres rappels",
@@ -31,6 +31,7 @@ TW_PHASES = ["inscription", "défense", "attaque"]
 # ask : à la fin d'un événement de guilde, demander si le suivant est lancé.
 RULES = {
     "quests": {"on": True, "leads": [120], "start": False, "loud": False},
+    "coliseum": {"on": True, "leads": [120], "start": False, "loud": False},
     "challenges": {"on": True, "leads": [120], "start": False, "loud": False},
     "tickets": {"on": True, "leads": [120], "start": False, "loud": False},
     "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False, "ask": True},
@@ -81,6 +82,7 @@ def days(lo, hi, tz):
 def daily_items(reset, tz, lo, hi):
     for day in days(lo, hi, tz):
         yield item("quests", "quests", "Quêtes du jour", wall(day, reset, tz), wall(day + timedelta(days=1), reset, tz), note="Quêtes et activités quotidiennes")
+        yield item("coliseum", "coliseum", "Colisée", wall(day, reset, tz), wall(day + timedelta(days=1), reset, tz), note="Nouveau boss chaque jour")
         for cat, (title, hours) in DAILY.items():
             for hour in hours:
                 at = wall(day, (reset + hour * 60) % 1440, tz)
@@ -132,13 +134,25 @@ def is_ongoing(event):
     return "conquest" in event["id"].lower() or name.startswith("conquête") or "récompenses doublées" in name
 
 
-def event_items(events):
+def marquee_items(event, reset, tz):
+    """Événement d'un nouveau personnage : chaque palier se refait après chaque reset."""
+    start, first = event["start"], True
+    for day in days(event["start"], event["end"] + DAY, tz):
+        end = min(wall(day, reset, tz), event["end"])
+        if end > start:
+            yield item("ev-" + event["id"], "events", event["name"], start, end, note="À refaire chaque jour", leads=[120], again=not first)
+            start, first = end, False
+
+
+def event_items(events, reset, tz):
     challenges = {}  # les défis d'une même échéance se font en un seul sim multiple
     for event in events:
         if is_challenge(event):
             challenges.setdefault(event["end"], []).append(event)
         elif event["type"] == GAC:
             yield from gac_items(event["start"], event["end"])
+        elif "marquee" in event["id"].lower() and event["end"] < PERMANENT:
+            yield from marquee_items(event, reset, tz)
         elif event["end"] < PERMANENT:
             yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"], ongoing=is_ongoing(event))
     for end, group in challenges.items():
@@ -206,7 +220,7 @@ def build(settings, customs, cache, done, lo, hi):
     """Toutes les échéances qui touchent la période [lo, hi], triées par fin."""
     tz = ZoneInfo(settings["tz"])
     found = [*daily_items(to_minutes(settings["reset"]), tz, lo, hi), *guild_items(cache.get("guild") or {}, lo, hi),
-             *event_items(cache.get("events") or []), *custom_items(customs, tz, lo, hi)]
+             *event_items(cache.get("events") or [], to_minutes(settings["reset"]), tz), *custom_items(customs, tz, lo, hi)]
     unique = {i["id"]: i for i in found if i["end"] >= lo and i["start"] <= hi}
     for i in unique.values():
         i["done"] = i["auto"] or (i["id"] in done and not i.get("ongoing"))
@@ -241,7 +255,7 @@ def due(items, rules, since, now):
         moment = i["start"] == i["end"]
         leads = i["leads"] if i.get("leads") is not None else rule["leads"]
         hit = any(since < i["end"] - lead * 60 <= now for lead in leads)
-        starting = not hit and rule["start"] and not moment and since < i["start"] <= now
+        starting = not hit and rule["start"] and not moment and not i.get("again") and since < i["start"] <= now
         # Après une coupure, on ne rattrape que ce qui est encore utile.
         if (hit or starting) and (now < i["end"] or now - i["end"] <= 900):
             out.append({"id": i["id"], "end": i["end"], "moment": moment, "loud": rule["loud"], "starting": starting, "text": message(i, now, starting)})
