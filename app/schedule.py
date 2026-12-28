@@ -124,7 +124,8 @@ def is_challenge(event):
     if "galactic" in ident or "galactique" in name:
         return False
     return ident.startswith("challenge_") or ("ship" in ident and "challenge" in ident) or name.startswith("défi ") \
-        or name in ("chasseur de primes", "matériaux de capacité de vaisseau")
+        or name == "chasseur de primes" \
+        or ("vaisseau" in name and name.startswith(("matériaux ", "droïdes ", "amélioration")))
 
 
 def is_ongoing(event):

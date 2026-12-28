@@ -74,10 +74,10 @@ class Horaires(unittest.TestCase):
     def test_defis_de_la_capture(self):
         now = at(2026, 12, 27, 10)
         names = ["Chasseur de primes", "Défi d'équipement TAC", "Défi droïdes d'entraînement", "Défi matériaux de capacité", "Défi équipement AGI",
-                 "Défi équipement VIG", "Matériaux de capacité de vaisseau", "Événement Récompenses doublées !"]
+                 "Défi équipement VIG", "Matériaux de capacité de vaisseau", "Droïdes de renforcement de vaisseau", "Matériaux de construction de vaisseau", "Événement Récompenses doublées !"]
         events = [{"id": f"x{n}", "type": 1, "name": t, "start": now - 3600, "end": at(2026, 12, 28, 1)} for n, t in enumerate(names)]
         items = day(now, now + s.DAY, cache={"events": events})
-        self.assertEqual([i["note"] for i in items if i["cat"] == "challenges"], ["7 défis, sim multiple"])
+        self.assertEqual([i["note"] for i in items if i["cat"] == "challenges"], ["9 défis, sim multiple"])
         self.assertEqual([i["title"] for i in items if i["cat"] == "events"], [names[-1]])
 
     def test_conquete_sans_case(self):
