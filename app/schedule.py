@@ -19,7 +19,7 @@ DAILY = {
 ENERGY_NOTE = {12: "Énergie, modules et cantina", 18: "Énergie et vaisseaux", 21: "Énergie"}
 
 CATEGORIES = {
-    "quests": "Quêtes du jour", "coliseum": "Colisée", "challenges": "Défis", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
+    "quests": "Quêtes du jour", "challenges": "Défis", "tickets": "Tickets de raid", "raid": "Raid", "gac": "Grande Arène",
     "tw": "Guerre de territoire", "tb": "Bataille de territoire", "events": "Événements",
     "energy": "Énergie bonus", "shops": "Magasins", "fleetshop": "Magasin de la flotte",
     "arena": "Arène", "fleet": "Arène de la flotte", "custom": "Autres rappels",
@@ -31,7 +31,6 @@ TW_PHASES = ["inscription", "défense", "attaque"]
 # ask : à la fin d'un événement de guilde, demander si le suivant est lancé.
 RULES = {
     "quests": {"on": True, "leads": [120], "start": False, "loud": False},
-    "coliseum": {"on": True, "leads": [120], "start": False, "loud": False},
     "challenges": {"on": True, "leads": [120], "start": False, "loud": False},
     "tickets": {"on": True, "leads": [120], "start": False, "loud": False},
     "raid": {"on": True, "leads": [1440, 180], "start": False, "loud": False, "ask": True},
@@ -82,7 +81,6 @@ def days(lo, hi, tz):
 def daily_items(reset, tz, lo, hi):
     for day in days(lo, hi, tz):
         yield item("quests", "quests", "Quêtes du jour", wall(day, reset, tz), wall(day + timedelta(days=1), reset, tz), note="Quêtes et activités quotidiennes")
-        yield item("coliseum", "coliseum", "Colisée", wall(day, reset, tz), wall(day + timedelta(days=1), reset, tz), note="Nouveau boss chaque jour")
         for cat, (title, hours) in DAILY.items():
             for hour in hours:
                 at = wall(day, (reset + hour * 60) % 1440, tz)

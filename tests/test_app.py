@@ -88,12 +88,6 @@ class Horaires(unittest.TestCase):
         found = {i["title"]: (i["ongoing"], i["done"]) for i in day(now, now + s.DAY, cache={"events": events}, done=done) if i["cat"] == "events"}
         self.assertEqual(found, {"Conquête": (True, False), "Événement Récompenses doublées !": (True, False), "Coven des ombres": (False, True)})
 
-    def test_colisee_chaque_jour(self):
-        now = at(2026, 12, 28, 8, 43)
-        found = [i for i in day(now, now + s.DAY) if i["cat"] == "coliseum"]
-        self.assertEqual(found[0]["end"] - now, 11 * 3600 + 17 * 60)  # capture du jeu
-        self.assertEqual(len(found), 2)
-
     def test_evenement_de_personnage_a_refaire_chaque_jour(self):
         start, end = at(2026, 12, 29, 20), at(2027, 1, 5, 20)
         event = {"id": "EVENT_MARQUEE_X", "type": 1, "name": "X", "start": start, "end": end}
