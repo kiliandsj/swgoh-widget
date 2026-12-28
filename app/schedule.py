@@ -107,14 +107,15 @@ def guild_items(guild, lo, hi):
 
 def gac_items(start, end):
     """Une semaine : inscription 24 h, puis 3 manches de 24 h de défense et 24 h d'attaque."""
-    week = start
-    while week < end:
-        yield item("gacjoin", "gac", "Grande Arène : inscription", week, week + DAY, note="Phases calculées")
-        for n in range(3):
-            begin = week + DAY + n * 2 * DAY
-            yield item(f"gacdef{n}", "gac", f"Grande Arène : défense, manche {n + 1}", begin, begin + DAY, note="Phases calculées")
-            yield item(f"gacatt{n}", "gac", f"Grande Arène : attaque, manche {n + 1}", begin + DAY, begin + 2 * DAY, note="Phases calculées")
-        week += 7 * DAY
+    phases = [("gacjoin", "inscription")]
+    for n in range(3):
+        phases += [(f"gacdef{n}", f"défense, manche {n + 1}"), (f"gacatt{n}", f"attaque, manche {n + 1}")]
+    # Le profil donne une fin de saison à 27 jours, mais quatre semaines complètes en font 28 :
+    # on garde la dernière attaque plutôt que de risquer de la manquer.
+    weeks = -(-(end - start) // (7 * DAY))
+    for day, begin in enumerate(range(start, start + weeks * 7 * DAY, DAY)):
+        ident, name = phases[day % 7]
+        yield item(ident, "gac", "Grande Arène : " + name, begin, begin + DAY, note="Phases calculées")
 
 
 def is_challenge(event):
@@ -138,7 +139,7 @@ def marquee_items(event, reset, tz):
     for day in days(event["start"], event["end"] + DAY, tz):
         end = min(wall(day, reset, tz), event["end"])
         if end > start:
-            yield item("ev-" + event["id"], "events", event["name"], start, end, note="À refaire chaque jour", leads=[120], again=not first)
+            yield item("ev-" + event["id"], "events", event["name"], start, end, note="À refaire chaque jour", daily=True, again=not first)
             start, first = end, False
 
 
@@ -147,7 +148,7 @@ def event_items(events, reset, tz):
     for event in events:
         if is_challenge(event):
             challenges.setdefault(event["end"], []).append(event)
-        elif event["type"] == GAC:
+        elif event["type"] == GAC and event["end"] < PERMANENT:
             yield from gac_items(event["start"], event["end"])
         elif "marquee" in event["id"].lower() and event["end"] < PERMANENT:
             yield from marquee_items(event, reset, tz)
@@ -252,11 +253,13 @@ def due(items, rules, since, now):
             continue
         moment = i["start"] == i["end"]
         leads = i["leads"] if i.get("leads") is not None else rule["leads"]
+        if i.get("daily"):  # une échéance par jour : un rappel 24 h avant tomberait dès le début
+            leads = [min(lead, 120) for lead in leads]
         hit = any(since < i["end"] - lead * 60 <= now for lead in leads)
         starting = not hit and rule["start"] and not moment and not i.get("again") and since < i["start"] <= now
         # Après une coupure, on ne rattrape que ce qui est encore utile.
         if (hit or starting) and (now < i["end"] or now - i["end"] <= 900):
-            out.append({"id": i["id"], "end": i["end"], "moment": moment, "loud": rule["loud"], "starting": starting, "text": message(i, now, starting)})
+            out.append({"id": i["id"], "end": i["end"], "moment": moment, "custom": bool(i.get("custom")), "title": i["title"], "loud": rule["loud"], "starting": starting, "text": message(i, now, starting)})
     return out
 
 
@@ -265,6 +268,8 @@ def is_quiet(quiet, now, tz):
         return False
     local = datetime.fromtimestamp(now, tz)
     minute, begin, end = local.hour * 60 + local.minute, to_minutes(quiet["from"]), to_minutes(quiet["to"])
+    if begin == end:
+        return False
     return begin <= minute < end if begin < end else minute >= begin or minute < end
 
 

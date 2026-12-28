@@ -118,7 +118,7 @@ dialog{border:1px solid var(--line);border-radius:8px;background:#121c28;color:v
 #toast{position:fixed;left:50%;bottom:calc(82px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--dark);font-weight:500;padding:11px 17px;border-radius:5px;max-width:90vw;width:max-content;z-index:20}#toast:empty{display:none}
 .credit{margin-top:32px;font-size:14px;color:var(--soft)}
 @media(min-width:760px){
- .sort{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.wide2{display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start}
+ .sort{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
  .top{display:grid;grid-template-columns:minmax(0,11fr) minmax(0,12fr);gap:36px;align-items:start;margin-top:12px}.top .side{margin-top:0}
  .cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;align-items:start}.cols>section+section{margin-top:0}
  .core .big{font-size:clamp(46px,6.4vw,74px)}

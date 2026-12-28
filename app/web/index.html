@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=5">
+<link rel="stylesheet" href="assets/style.css?v=6">
 </head>
 <body>
 <div class="wrap">
@@ -94,8 +94,8 @@ function upgrades(){
   const slice=all.filter(x=>x.m.step.kind==="slice").sort((a,b)=>byFav(a,b)||potential(b)-potential(a)),reroll=all.filter(x=>x.m.step.kind==="reroll").sort((a,b)=>byFav(a,b)||b.m.speed-a.m.speed),arrow=all.filter(x=>x.m.step.kind==="arrow").sort((a,b)=>b.m.tier-a.m.tier);
   if(!all.length)return `<div class="list"><div class="empty">Aucun module équipé ne mérite de matériaux pour le moment.</div></div>`;
   return `${slice.length?`<div class="list">${cut(slice).map(row).join("")}</div>${rest(slice)}`:""}
-  ${reroll.length?`<div class="hrow gap"><h2>À calibrer</h2></div><p class="hint">Arrêtez-vous après 2 ou 3 essais.</p><div class="list">${cut(reroll).map(row).join("")}</div>`:""}
-  ${arrow.length?`<div class="hrow gap"><h2>Flèches de vos favoris</h2></div><div class="list">${cut(arrow).map(row).join("")}</div>`:""}`}
+  ${reroll.length?`<div class="hrow gap"><h2>À calibrer</h2></div><p class="hint">Arrêtez-vous après 2 ou 3 essais.</p><div class="list">${cut(reroll).map(row).join("")}</div>${rest(reroll)}`:""}
+  ${arrow.length?`<div class="hrow gap"><h2>Flèches de vos favoris</h2></div><div class="list">${cut(arrow).map(row).join("")}</div>${rest(arrow)}`:""}`}
 function weak(){
   const all=chars().filter(c=>c.issues.length).sort(byFav);
   if(!all.length)return `<div class="list"><div class="empty">Aucun point faible.</div></div>`;
@@ -122,13 +122,13 @@ function result(){
   return `<div class="verdict v-${j[0]}"><strong>${j[1]}</strong><p>${j[2]}</p></div>
   ${l.length?`<div class="hrow" style="margin-top:24px"><h2>${j[0]==="sell"?"Peut dépanner":"Meilleur que l'actuel"}</h2></div><div class="list">${l.slice(0,8).map(({c,m,gain})=>`<div class="row">${m?shape(m.slot,"g"+m.tier,m.dots):shape(p.slot,"g1")}<div class="t"><b>${esc(c.name)}</b><small>${m?`Actuel : ${esc(modName(m))}`:"Emplacement vide"}</small></div>${p.slot===2?"":`<div class="left"><strong>+${gain}</strong><small>${m?`${m.speed} → ${p.speed}`:"vitesse"}</small></div>`}</div>`).join("")}</div>${p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot])?"":`<p class="hint">Précisez l'ensemble${PRIMARIES[p.slot]?" et la stat principale":""} pour ne comparer que des modules équivalents.</p>`}`:""}`}
 function sorter(){
-  const p=pick,opt=(list,v)=>`<option value="">Tous</option>`+list.map(([k,l])=>`<option value="${k}" ${String(v)===String(k)?"selected":""}>${esc(l)}</option>`).join("");
+  const p=pick,opt=(list,v,all="Tous")=>`<option value="">${all}</option>`+list.map(([k,l])=>`<option value="${k}" ${String(v)===String(k)?"selected":""}>${esc(l)}</option>`).join("");
   return `<div class="sort"><div class="panel"><div class="field"><span>Emplacement</span><div class="pick6" role="radiogroup" aria-label="Emplacement">${[1,2,3,4,5,6].map(s=>`<label><input type="radio" name="p-slot" value="${s}" ${s===p.slot?"checked":""}>${shape(s)}${M.slots[s]}</label>`).join("")}</div></div>
   ${p.slot===2?`<div class="field"><span>Stat principale</span><div class="chips" role="radiogroup" aria-label="Stat principale">${[["5","Vitesse"],["54","Esquive des critiques"],["0","Autre"]].map(([v,l])=>`<label><input type="radio" name="p-arrow" value="${v}" ${v===p.arrow?"checked":""}><span>${l}</span></label>`).join("")}</div></div>`:`
   <div class="field"><span>Couleur</span><div class="chips" role="radiogroup" aria-label="Couleur">${M.colors.map((c,i)=>`<label class="col g${i+1}"><input type="radio" name="p-tier" value="${i+1}" ${i+1===p.tier?"checked":""}><span>${c[0].toUpperCase()+c.slice(1)}</span></label>`).join("")}</div></div>
   <div class="field"><label for="p-speed">Vitesse secondaire, au niveau 12</label><div class="step"><button class="btn" data-sp="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" id="p-speed" min="0" max="31" value="${p.speed}" placeholder="0"><button class="btn" data-sp="1" aria-label="Plus">+</button></div></div>
   <div class="field"><label for="p-set">Ensemble (facultatif)</label><select id="p-set">${opt(Object.entries(M.sets),p.set)}</select></div>
-  ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale (facultatif)</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary)}</select></div>`:""}`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
+  ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale (facultatif)</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary,"Toutes")}</select></div>`:""}`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
 function favForm(){
   const list=q=>[...M.characters].sort((a,b)=>byFav(a,b)||a.name.localeCompare(b.name,"fr")).filter(c=>plain(c.name).includes(plain(q))).map(c=>`<div class="row"><div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div>${star(c)}</div>`).join("")||'<div class="empty">Aucun personnage.</div>';
   $("#dlg").innerHTML=`<h2>Mes favoris</h2><div class="field"><label for="f-q">Rechercher</label><input class="wide" type="text" id="f-q" autocomplete="off"></div><div class="names-list">${list("")}</div><button class="btn main" data-close>Terminé</button>`;
@@ -175,10 +175,10 @@ line(){
     const l=Math.max(0,x(i.start)),r=Math.min(w,x(i.end));return `<button class="seg ${cls}" ${a} style="left:${l+1}px;width:${Math.max(6,r-l-2)}px;top:${i.r*36+8}px">${r-l>60?`<span>${esc(i.title.replace(/^(Grande Arène|Guerre de territoire|Bataille de territoire) : /,""))}</span>`:""}</button>`}).join("")}</div>`).join("")}
   </div></div></div><div class="pick" id="pick"><p class="hint">Touchez un élément pour voir son heure.</p></div>`},
 custom(){
-  const kinds={once:c=>`Fin ${when(c.end)}`+(c.repeatDays?`, tous les ${c.repeatDays} jours`:""),daily:c=>`Chaque jour à ${c.time}`,weekly:c=>c.weekdays.map(d=>["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][d]).join(", ")+` à ${c.time}`,hours:c=>`Toutes les ${c.every} h`,phases:c=>{const n=phaseNow(c);return `${n.name}, fin ${when(n.end)}`+(n.n<c.count?`. Tout se termine ${when(n.over)}`:"")}},over=c=>c.kind==="phases"?phaseNow(c).over<now():c.kind==="once"&&c.end<now()&&!c.repeatDays;
+  const kinds={once:c=>`Fin ${when(nextEnd(c))}`+(c.repeatDays?`, tous les ${c.repeatDays} jours`:""),daily:c=>`Chaque jour à ${c.time}`,weekly:c=>c.weekdays.map(d=>["lun.","mar.","mer.","jeu.","ven.","sam.","dim."][d]).join(", ")+` à ${c.time}`,hours:c=>`Toutes les ${c.every} h`,phases:c=>{const n=phaseNow(c);return `${n.name}, fin ${when(n.end)}`+(n.n<c.count?`. Tout se termine ${when(n.over)}`:"")}},over=c=>c.kind==="phases"?phaseNow(c).over<now():c.kind==="once"&&c.end<now()&&!c.repeatDays;
   return `<div class="hrow gap"><h2>Ajouter</h2></div><p>Le jeu ne transmet pas les raids ni les événements de guilde. Recopiez ici le temps restant affiché dans le jeu. Pour une guerre ou une bataille, une seule saisie suffit : les phases suivantes se créent toutes seules.</p>
   <div class="bar"><button class="btn guild" data-new="raid">${ic("raid")}Raid</button><button class="btn guild" data-new="tw">${ic("tw")}Guerre de territoire</button><button class="btn guild" data-new="tb">${ic("tb")}Bataille de territoire</button><button class="btn me" data-new="custom">${ic("custom")}Autre rappel</button></div>
-  <div class="hrow gap"><h2>Mes rappels</h2></div><div class="list">${S.customs.map(c=>`<div class="row ${who(c.cat)}"><span class="badge">${ic(c.cat)}</span><div class="t"><b>${esc(c.title)}</b><small>${over(c)?"Terminé":esc(kinds[c.kind](c))}${c.leads?" · "+(c.leads.map(lead).join(", ")||"sans notification"):""}</small></div><button class="btn bare" data-edit="${c.id}">Modifier</button></div>`).join("")||'<div class="empty">Aucun rappel pour le moment.</div>'}</div>`},
+  <div class="hrow gap"><h2>Mes rappels</h2></div><div class="list">${S.customs.map(c=>`<div class="row ${who(c.cat)}"><span class="badge">${ic(c.cat)}</span><div class="t"><b>${esc(c.title)}</b><small>${over(c)?"Terminé":esc(kinds[c.kind](c))}${c.leads?" · "+(c.leads.map(lead).join(", ")||"sans notification"):""}</small></div><button class="btn bare" data-edit="${esc(c.id)}">Modifier</button></div>`).join("")||'<div class="empty">Aucun rappel pour le moment.</div>'}</div>`},
 settings(){
   const s=S.settings,all=[2880,1440,720,360,180,120,60,30,15,0];
   return `<div class="cols"><section><div class="hrow gap"><h2>Horaires</h2></div><div class="panel"><div class="field"><label for="reset">Réinitialisation des quêtes quotidiennes</label><div class="bar"><input type="time" id="reset" value="${s.reset}"><button class="btn" data-save="reset">Enregistrer</button></div>
@@ -230,8 +230,10 @@ function phaseForm(cat,c){
     const same=p&&sel===p.n&&count===c.count&&s===left;
     if(await send("custom",{...(c?{id:c.id}:{}),title:NAMES[cat],cat,kind:"phases",phase:sel,count,hours:hours(),end:same?p.end:Math.round(now()+s),leads:$("#f-def").checked?null:[...document.querySelectorAll("[data-l]:checked")].map(x=>+x.dataset.l)},"Événement enregistré"))$("#dlg").close()};
   $("#dlg").showModal()}
+// Fin d'une échéance, ou de sa prochaine répétition.
+const nextEnd=c=>c.repeatDays&&c.end<now()?c.end+Math.ceil((now()-c.end)/(c.repeatDays*D))*c.repeatDays*D:c.end;
 function form(cat,c){
-  const kind=c?.kind||"once",left=c&&c.kind==="once"?Math.max(0,c.end-now()):0,L=c?.leads??(cat==="custom"?[0]:null);
+  const kind=c?.kind||"once",was=c&&c.kind==="once"?nextEnd(c):0,left=was?Math.max(0,Math.ceil((was-now())/60)*60):0,L=c?.leads??(cat==="custom"?[0]:null);
   const local=t=>{const p=Object.fromEntries(new Intl.DateTimeFormat("en-CA",{timeZone:tz(),year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(new Date(t*1000)).map(x=>[x.type,x.value]));return p};
   const wd=c?.weekdays||[];
   $("#dlg").innerHTML=`<form method="dialog"><h2>${c?"Modifier":"Nouveau rappel"}</h2>
@@ -250,7 +252,7 @@ function form(cat,c){
     if(v==="delete"){if(await send("custom/delete",{id:c.id},"Rappel supprimé"))$("#dlg").close();return}
     const n=id=>+($("#"+id).value||0),k=$("#f-kind").value,b={title:$("#f-title").value,kind:k,cat,leads:$("#f-def")?.checked?null:[...document.querySelectorAll("[data-l]:checked")].map(x=>+x.dataset.l)};
     if(c)b.id=c.id;
-    if(k==="once"){const s=n("f-d")*D+n("f-h")*H+n("f-m")*60;if(!s)return toast("Indiquez le temps restant");b.end=Math.round(now()+s);b.repeatDays=n("f-rep");b.start=c?.start&&c.start<=b.end?c.start:Math.floor(now())}
+    if(k==="once"){const s=n("f-d")*D+n("f-h")*H+n("f-m")*60;if(!s)return toast("Indiquez le temps restant");b.repeatDays=n("f-rep");const same=was&&s===left;b.end=same?was:Math.round(now()+s);b.start=c?.start&&c.start<=b.end?c.start+(same?was-c.end:0):Math.floor(now())}
     if(k==="hours"){b.every=n("f-every");b.anchor=c?.kind==="hours"&&c.every===b.every?c.anchor:Math.floor(now())}
     if(k==="daily"||k==="weekly")b.time=$("#f-time").value;
     if(k==="weekly")b.weekdays=[...document.querySelectorAll("[data-wd]:checked")].map(x=>+x.dataset.wd);

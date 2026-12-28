@@ -15,7 +15,6 @@ Elle lit les données publiques du jeu avec [Comlink](https://github.com/swgoh-u
 3. Dans Dockhand, créer une stack `swgoh` avec le contenu de `compose.yaml` et la variable `ALLY_CODE` (code allié).
 4. Ouvrir `http://<IP Tailscale du NAS>:8097`.
 5. Dans Réglages, copier le sujet, s'y abonner dans l'application ntfy, puis toucher « Envoyer un test ».
-
 6. Pour l'installer sur un téléphone, un ordinateur ou une tablette, la servir en HTTPS sur le tailnet :
 
    ```sh
@@ -32,6 +31,7 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 | --- | --- |
 | Quêtes, magasins, énergies, arènes | Calculés depuis l'heure de reset ([wiki](https://swgoh.wiki/wiki/Basic_Information)) |
 | Tickets de raid, reset de guilde, événements | Comlink, toutes les 15 minutes |
+| Événements d'un nouveau personnage | Comlink, découpés par jour : leurs paliers se refont après chaque reset |
 | Phases de Grande Arène | Calculées : inscription 24 h, puis 3 manches de 24 h de défense et 24 h d'attaque |
 | Raids | Saisis dans l'application |
 | Guerres et batailles de territoire | Phase en cours saisie une fois, suivantes calculées : 3 × 24 h, 6 × 24 h ou 4 × 36 h (Geonosis) |

@@ -296,6 +296,21 @@ class Envoi(unittest.TestCase):
         self.assertEqual(len(Ntfy.got), 1); self.assertIn("nouveau raid", Ntfy.got[0]["message"])
         server.tick(end + 3 * s.DAY); self.assertEqual(server.state["customs"], [])
 
+    def test_rappel_personnel_de_nuit_dans_le_resume(self):
+        server.state["customs"] = [{"id": "n", "title": "Vérifier la guilde", "cat": "custom", "kind": "daily", "time": "06:00", "leads": [0]}]
+        self.rule("custom")
+        self.run_between(at(2026, 12, 28, 5, 50), at(2026, 12, 28, 7, 40), 60)
+        self.assertEqual([m["message"] for m in Ntfy.got], ["Vérifier la guilde (prévu à 06:00)"])
+
+    def test_silence_de_meme_heure_ne_coupe_rien(self):
+        self.assertFalse(s.is_quiet({"on": True, "from": "08:00", "to": "08:00"}, at(2026, 12, 28, 12), TZ))
+
+    def test_case_cochee_gardee_jusqu_a_la_fin(self):
+        now = at(2026, 12, 28, 12)
+        server.state["done"] = {f"ev-ere@{now + 60 * s.DAY}": now - 80 * s.DAY, f"quests@{now - 3 * s.DAY}": now}
+        server.tick(now)
+        self.assertEqual(list(server.state["done"]), [f"ev-ere@{now + 60 * s.DAY}"])
+
     def test_premier_demarrage_sans_rafale(self):
         for c in s.RULES: self.rule(c)
         server.state["tick"] = 0

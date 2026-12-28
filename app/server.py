@@ -3,8 +3,11 @@ import json
 import logging
 import os
 import secrets
+import signal
+import sys
 import threading
 import time
+from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
@@ -188,6 +191,16 @@ def push(title, text, priority=3):
         pass
 
 
+def time_of(at, tz):
+    return datetime.fromtimestamp(at, ZoneInfo(tz)).strftime("%H:%M")
+
+
+def still_useful(ident, now):
+    """Une case cochée se garde jusqu'à deux jours après la fin, inscrite dans l'identifiant."""
+    end = ident.rpartition("@")[2]
+    return end.isdigit() and int(end) > now - 2 * s.DAY
+
+
 def tick(now=None):
     now = int(now or time.time())
     with lock:
@@ -196,11 +209,14 @@ def tick(now=None):
         alerts = s.due(items, settings["rules"], since, now) + list(s.questions(state["customs"], settings["rules"], since, now))
         if s.is_quiet(settings["quiet"], now, ZoneInfo(settings["tz"])):
             held = [a for a in alerts if not a["loud"]]
-            state["held"] += [{"id": a["id"], "ask": a.get("ask")} for a in held if not a["moment"]]
+            # Les magasins et énergies de la nuit sont périmés au réveil, pas les rappels personnels.
+            state["held"] += [{"id": a["id"], "ask": a.get("ask"), "late": a["title"] if a["moment"] else "", "end": a.get("end", 0)} for a in held if not a["moment"] or a["custom"]]
             alerts = [a for a in alerts if a["loud"]]
         elif state["held"]:  # fin des heures silencieuses : un seul résumé de ce qui reste à faire
             waiting = {h["id"] for h in state["held"]} - {a["id"] for a in alerts}
             alerts += [{"text": s.message(i, now, False), "loud": False} for i in items if i["id"] in waiting and not i["done"] and i["end"] > now]
+            missed = {h["id"]: h for h in state["held"] if h.get("late") and h["end"] <= now}
+            alerts += [{"text": f"{h['late']} (prévu à {time_of(h['end'], settings['tz'])})", "loud": False} for h in missed.values()]
             asked = {h["ask"] for h in state["held"] if h.get("ask")}
             alerts += [q for q in s.questions(state["customs"], settings["rules"], now - s.DAY, now) if q["ask"] in asked]
             state["held"] = []
@@ -209,7 +225,7 @@ def tick(now=None):
             state["outbox"].append({"at": now, "title": title, "text": "\n".join(a["text"] for a in alerts), "priority": 4 if any(a["loud"] for a in alerts) else 3})
         state["tick"] = now
         state["customs"] = [c for c in state["customs"] if (s.finish(c) or now) > now - 2 * s.DAY]
-        state["done"] = {k: v for k, v in state["done"].items() if v > now - 40 * s.DAY}
+        state["done"] = {k: v for k, v in state["done"].items() if still_useful(k, now)}
         state["outbox"] = [o for o in state["outbox"] if o["at"] > now - s.HOUR]
         waiting = list(state["outbox"])
         save()
@@ -312,7 +328,7 @@ def set_custom(body):
     if cat not in ("raid", "tw", "tb", "events", "custom"):
         raise ValueError("Catégorie inconnue")
     now = int(time.time())
-    new = {"id": body.get("id") or secrets.token_hex(4), "title": title, "cat": cat, "kind": kind, "note": str(body.get("note", "")).strip()[:120],
+    new = {"id": body["id"] if body.get("id") in {c["id"] for c in state["customs"]} else secrets.token_hex(4), "title": title, "cat": cat, "kind": kind, "note": str(body.get("note", "")).strip()[:120],
            "leads": None if body.get("leads") is None else leads(body["leads"])}
     if kind == "once":
         end, start, repeat = int(body["end"]), int(body.get("start") or now), int(body.get("repeatDays") or 0)
@@ -433,8 +449,10 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(413, {"error": "Trop long"})
             act(urlparse(self.path).path, json.loads(self.rfile.read(size) or b"{}"))
             self.reply(200, view())
-        except LookupError as error:
-            self.reply(400 if isinstance(error, KeyError) else 404, {"error": "Demande incomplète"})
+        except KeyError:
+            self.reply(400, {"error": "Demande incomplète"})
+        except LookupError:
+            self.reply(404, {"error": "Introuvable"})
         except (ValueError, TypeError, AttributeError) as error:
             self.reply(400, {"error": str(error)})
         except OSError as error:
@@ -457,6 +475,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # sinon Docker attend 10 s avant de forcer l'arrêt
     threading.Thread(target=keep_fresh, daemon=True).start()
     threading.Thread(target=loop, args=(tick, 30), daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
