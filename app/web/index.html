@@ -197,7 +197,9 @@ async function reorder(ids){try{await call("order",{ids})}catch(e){toast(e.messa
 document.addEventListener("pointerdown",e=>{
   const grip=e.target.closest?.(".grip");if(!grip)return;e.preventDefault();
   const item=grip.closest(".row"),list=item.parentNode,before=[...list.children].map(r=>r.dataset.id).join();let y=e.clientY,timer;
-  const place=()=>{const next=[...list.children].find(r=>r!==item&&y<r.getBoundingClientRect().top+r.offsetHeight/2);if(next!==item.nextElementSibling)list.insertBefore(item,next||null)};
+  // Ce sont les voisins qui bougent : retirer de la page la ligne tenue ferait perdre le doigt (iPad surtout), et le glissement s'arrêterait à la première case.
+  const mid=r=>r.getBoundingClientRect().top+r.offsetHeight/2;
+  const place=()=>{let r;while((r=item.previousElementSibling)&&y<mid(r))item.after(r);while((r=item.nextElementSibling)&&y>=mid(r))item.before(r)};
   const move=e=>{y=e.clientY;place()},stop=()=>{clearInterval(timer);grip.removeEventListener("pointermove",move);item.classList.remove("drag");const ids=[...list.children].map(r=>r.dataset.id);if(ids.join()!==before)reorder([...ids,...S.favorites.filter(f=>!ids.includes(f))])};
   timer=setInterval(()=>{const r=list.getBoundingClientRect(),d=y<r.top+36?-9:y>r.bottom-36?9:0;if(d){list.scrollTop+=d;place()}},16);
   item.classList.add("drag");grip.setPointerCapture(e.pointerId);grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",stop,{once:true})});
