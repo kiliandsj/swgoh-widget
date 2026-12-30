@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=18">
+<link rel="stylesheet" href="assets/style.css?v=19">
 </head>
 <body>
 <div class="wrap">
@@ -101,6 +101,10 @@ async function loadSwaps(){const me=++asked;try{const r=await fetch("api/swaps")
   catch{if(me!==asked)return;const e=$("#wait");if(e)e.innerHTML='Les conseils n\'ont pas pu être calculés. <button class="btn bare" data-swaps>Réessayer</button>';else toast("Les conseils n'ont pas pu être recalculés, touchez Actualiser")}}
 const waiting='<div class="empty" id="wait" role="status">Calcul des conseils…</div>';
 // Un seul conseil par emplacement : l'échange passe avant l'amélioration d'un module qui va partir.
+// Ce qu'il faut guetter dans les magasins et les défis quand la réserve n'a rien de mieux.
+function lookFor(id,slot,speed){
+  const l=(X.kyber[id]?.primary[slot]||[]).slice(0,2).map(([q])=>(M.stats[q]||"").toLowerCase()).filter(Boolean);
+  return `À chercher : ${M.slots[slot].toLowerCase()}${slot===2?" à vitesse":`${PRIMARIES[slot]&&l.length?` (${l.join(" ou ")})`:""}, plus de ${Math.max(speed,9)} de vitesse`}.`}
 // La liste d'un personnage commencé ne bouge plus tant qu'elle n'est pas finie.
 let going=null;const planOf=id=>going?.id===id?going:X.swaps.find(s=>s.id===id),worn=(id,v)=>charOf(id).mods.some(m=>m.id&&m.id===v.mod.id);
 function advice(id){
@@ -111,8 +115,8 @@ function advice(id){
     if(move)return{slot,kind:"done",mod,step:mod.step};
     if(given.has(slot))return{slot,kind:"bad",mod:null,text:`Module cédé à ${nameOf(given.get(slot))} : emplacement à remplir`};
     if(mod?.step&&mod.step.kind!=="extra")return{slot,kind:"up",mod,step:mod.step};
-    if(!mod)return{slot,kind:"bad",mod:null,text:"Emplacement vide, rien de mieux en réserve"};
-    if(bad&&bad[0]>1)return{slot,kind:"bad",mod,text:`À remplacer dès que possible : ${bad[2]}`};
+    if(!mod)return{slot,kind:"bad",mod:null,text:`Aucun module disponible pour cet emplacement. ${lookFor(id,slot,0)}`};
+    if(bad&&bad[0]>1)return{slot,kind:"bad",mod,text:`Aucun meilleur module disponible aujourd'hui. ${lookFor(id,slot,mod.speed)}`};
     if(bad)return{slot,kind:"up",mod,step:{kind:"level",text:"Monter au niveau 15"}};
     return{slot,kind:"ok",mod,step:mod.step,text:mod.step?"Vitesse déjà au maximum (5 tirages sur 5)":""}})}
 function why(v,s,id){const p=s.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primary),l=[];
@@ -130,7 +134,7 @@ function team(){
   if(!S.favorites.length)return invite();if(!X){loadSwaps();return waiting}
   const list=S.favorites.filter(charOf),all=new Map(list.map(id=>[id,advice(id)])),n=k=>[...all.values()].flat().filter(a=>a.kind===k).length,note=readers();
   const say=l=>{const a=l.filter(x=>x.kind==="swap").length,b=l.filter(x=>x.kind==="up").length,c=l.filter(x=>x.kind==="bad").length;
-    return a||b?`${a?`<span class="do">${many(a,"échange")}</span>`:""}${b?`<span>${many(b,"amélioration")}</span>`:""}`:c?`<span class="late">${c} à remplacer</span>`:`<span class="fine">${ic("check")}Au point</span>`};
+    return a||b?`${a?`<span class="do">${many(a,"échange")}</span>`:""}${b?`<span>${many(b,"amélioration")}</span>`:""}`:c?`<span>${many(c,"module")} à trouver</span>`:`<span class="fine">${ic("check")}Au point</span>`};
   return `<p class="sum"><b>${n("swap")}</b> ${n("swap")>1?"échanges":"échange"} et <b>${n("up")}</b> ${n("up")>1?"améliorations possibles":"amélioration possible"}${X.swaps.some(s=>s.speed>0)?`, <b class="tot">+${num(X.swaps.reduce((t,s)=>t+Math.max(0,s.speed),0))}</b> de vitesse au total`:""}</p>${note?`<p class="hint">${note}</p>`:""}
   <div class="crew">${list.map((id,i)=>`<button class="card" data-sheet="${esc(id)}"><span class="rk">${i+1}</span>${face(id)}<b>${esc(nameOf(id))}</b><small>${say(all.get(id))}</small></button>`).join("")}</div>`}
 // Pourquoi leur ensemble préféré n'est pas proposé. Un ensemble Vitesse rend environ 15 de vitesse.
@@ -157,12 +161,12 @@ function kyber(id,plan){
 const GOAL=[["","Automatique"],["speed","Vitesse"],["damage","Dégâts"],["tank","Résistance"],["potency","Pouvoir"]];
 function sheetView(id){
   const c=charOf(id),i=S.favorites.indexOf(id);if(!c||i<0){sheet=null;return team()}if(!X){loadSwaps();return waiting}
-  const l=advice(id),s=planOf(id),todo=l.filter(a=>a.kind==="swap"),n=S.favorites.length,go=k=>S.favorites[(i+k+n)%n],kinds={swap:"Échanger",up:"Améliorer",bad:"À remplacer",ok:"Garder",done:"Échange fait"};
+  const l=advice(id),s=planOf(id),todo=l.filter(a=>a.kind==="swap"),n=S.favorites.length,go=k=>S.favorites[(i+k+n)%n],kinds={swap:"Échanger",up:"Améliorer",bad:"Garder en attendant mieux",ok:"Garder",done:"Échange fait"};
   const line=a=>{const m=a.mod,o=a.old;return `<div class="row act-${a.kind}"><span class="src">${shape(a.slot,m?"g"+m.tier:"none",m?.dots)}${a.move?face(a.move.from,false):""}</span><div class="t"><span class="kd">${kinds[a.kind]}</span>
     ${a.kind==="swap"?`<b>${M.slots[a.slot]} ${tint(m)} ${!a.move.from?"dans votre inventaire":freed(a.move.from,id)?`que quitte ${esc(nameOf(a.move.from))}`:`de ${esc(nameOf(a.move.from))}`} ${badge(m)}</b><small>${esc(brief(m))}</small><small class="old">${o?`Remplace : ${esc(brief(o))}, note ${o.grade.letter} ${Math.round(o.grade.score)}`:"Emplacement vide"}</small>${a.move.from&&freed(a.move.from,id)?`<small class="act">Faites d'abord ${esc(nameOf(a.move.from))} : le module sera ensuite dans votre inventaire.</small>`:""}${why(a.move,s,id)?`<small>${esc(why(a.move,s,id))}</small>`:""}${a.step&&a.step.kind!=="extra"?`<span class="act">Ensuite, ${esc(a.step.text[0].toLowerCase()+a.step.text.slice(1))}</span>`:""}${a.move.from?"":`<button class="btn bare gone" data-gone="${esc(m.id)}">Je ne l'ai plus</button>`}`
     :`<b>${M.slots[a.slot]}${m?` ${tint(m)} ${badge(m)}`:""}</b>${m?`<small>${esc(brief(m))}</small>`:""}${a.kind==="up"||a.kind==="done"&&a.step&&a.step.kind!=="extra"?`<span class="act">${esc(a.step.text)}</span>`:a.text?`<span class="act">${esc(a.text)}</span>`:""}`}</div>
     ${a.kind==="swap"?`<div class="left me">${a.slot===2?"":`<strong>${plus(m.speed-(o?.speed||0))||"="}</strong><small>vitesse</small>`}<button class="tick" data-swapped="${esc(m.id)}" aria-label="Échange fait : ${M.slots[a.slot]}"><span>${ic("check")}</span></button></div>`:a.kind==="done"?`<div class="left me"><button class="tick" aria-pressed="true" disabled aria-label="Échange fait"><span>${ic("check")}</span></button></div>`:""}</div>`};
-  const facts=s?[s.sets.length?`complète ${s.sets.map(k=>M.sets[k]).join(" et ")}`:"",s.lost.length?`abandonne ${s.lost.map(k=>M.sets[k]).join(" et ")}`:"",s.cost?`jusqu'à ${num(s.cost)} crédits`:""].filter(Boolean).join(", "):"",sets=c.issues.filter(i=>!i[1]&&!s);
+  const facts=s?[s.sets.length?`complète ${s.sets.map(k=>M.sets[k]).join(" et ")}`:"",s.lost.length?`abandonne ${s.lost.map(k=>M.sets[k]).join(" et ")}`:"",s.cost?`jusqu'à ${num(s.cost)} crédits`:""].filter(Boolean).join(", "):"",sets=S.fullSets?c.issues.filter(i=>!i[1]&&!s):[];
   return `<div class="sheet"><div class="hrow"><button class="btn" data-back>${ic("back")}Mon équipe</button>${n>1?`<div class="bar"><button class="btn sq" data-sheet="${esc(go(-1))}" aria-label="Précédent : ${esc(nameOf(go(-1)))}">${ic("back")}</button><button class="btn sq flip" data-sheet="${esc(go(1))}" aria-label="Suivant : ${esc(nameOf(go(1)))}">${ic("back")}</button></div>`:""}</div>
   <div class="hero"><button class="big" data-photo="${esc(id)}" aria-label="Changer la vignette de ${esc(c.name)}">${face(id)}<span class="cam">${ic("camera")}</span></button><div><h2>${esc(c.name)}</h2><p>Priorité ${i+1}, ${power(c).toLowerCase()}${c.score===null?"":`, note moyenne ${c.score}`}</p>${s?.speed>0?`<p>${gain(s)} de vitesse après échange</p>`:""}</div></div>
   <div class="field"><span>Objectif</span><div class="chips" role="radiogroup" aria-label="Objectif">${GOAL.map(([v,t])=>`<label><input type="radio" name="goal" value="${v}" ${v===(S.goals[id]||"")?"checked":""}><span>${t}</span></label>`).join("")}</div></div>
