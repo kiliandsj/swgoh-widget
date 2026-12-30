@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=16">
+<link rel="stylesheet" href="assets/style.css?v=17">
 </head>
 <body>
 <div class="wrap">
@@ -191,16 +191,22 @@ function sorter(){
   <div class="field"><label for="p-set">Ensemble</label><select id="p-set">${opt(Object.entries(M.sets),p.set)}</select></div>
   ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary,"Toutes")}</select></div>`:""}</details>`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
 // Équipe : un seul endroit pour ajouter, retirer et classer. Le classement se fait par glissement ou par numéro.
+let teamTab="pick",queue=Promise.resolve();
 function teamForm(){
-  const box=$("#dlg"),y=$(".names-list")?.scrollTop||0,q=$("#f-q")?.value||"";
+  const box=$("#dlg"),y=$(".names-list")?.scrollTop||0,q=$("#f-q")?.value||"",sort=teamTab==="sort"&&S.favorites.length;
   const mine=()=>S.favorites.filter(charOf).map(id=>{const i=S.favorites.indexOf(id);return `<div class="row" data-id="${esc(id)}"><select data-rank="${esc(id)}" aria-label="Place de ${esc(nameOf(id))}">${S.favorites.map((_,k)=>`<option value="${k}" ${k===i?"selected":""}>${k+1}</option>`).join("")}</select>${face(id,false)}<div class="t"><b>${esc(nameOf(id))}</b></div><span class="grip" aria-hidden="true">${ic("grip")}</span><button class="star" data-fav="${esc(id)}" aria-label="Retirer ${esc(nameOf(id))}">${ic("x")}</button></div>`}).join("");
-  const found=q=>[...M.characters].filter(c=>q?plain(c.name+" "+c.en).includes(plain(q)):c.main).slice(0,40).map(c=>`<div class="row">${face(c.id,false)}<div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div><button class="btn ${fav(c.id)?"bare":""}" data-fav="${esc(c.id)}">${fav(c.id)?"Retirer":"Ajouter"}</button></div>`).join("")||'<div class="empty">Aucun personnage.</div>';
-  const list=q=>q||!S.favorites.length?found(q):mine();
-  box.innerHTML=`<h2>Modifier l'équipe</h2><p class="hint">Le premier choisit ses modules parmi tous les autres, puis le deuxième, et ainsi de suite.</p>
-  <input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Ajouter un personnage" aria-label="Rechercher un personnage à ajouter" value="${esc(q)}"><div class="names-list tall">${list(q)}</div>
-  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.favorites.length>1&&!q?'<button class="btn" data-advised>Classement conseillé</button>':""}</div>`;
-  $(".names-list").scrollTop=y;box.oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};
-  box.onchange=e=>{const id=e.target.dataset?.rank;if(id){const ids=S.favorites.filter(f=>f!==id);ids.splice(+e.target.value,0,id);reorder(ids)}};if(!box.open)box.showModal()}
+  const grid=q=>M.characters.filter(c=>plain(c.name+" "+c.en).includes(plain(q))).map(c=>`<button class="pk" data-toggle="${esc(c.id)}" aria-pressed="${fav(c.id)}">${face(c.id,false)}<span class="ok">${ic("check")}</span><b>${esc(c.name)}</b><small>${c.relic?"R"+c.relic:"G"+c.gear}</small></button>`).join("")||'<div class="empty">Aucun personnage.</div>';
+  box.innerHTML=`<div class="hrow"><h2>Modifier l'équipe</h2><div class="chips" role="radiogroup" aria-label="Vue">${[["pick","Choisir"],["sort","Classer"]].map(([k,l])=>`<label><input type="radio" name="teamtab" value="${k}" ${(sort?"sort":"pick")===k?"checked":""} ${k==="sort"&&!S.favorites.length?"disabled":""}><span>${l}</span></label>`).join("")}</div></div>
+  ${sort?`<p class="hint">Le premier choisit ses modules parmi tous les autres, puis le deuxième, et ainsi de suite.</p><div class="names-list tall">${mine()}</div>`
+  :`<div class="find"><input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Rechercher" aria-label="Rechercher un personnage" value="${esc(q)}"><span class="hint" id="count" aria-live="polite">${S.favorites.length} dans l'équipe</span></div><div class="names-list tall picks">${grid(q)}</div>`}
+  <div class="bar"><button class="btn main" data-close>Terminé</button>${sort&&S.favorites.length>1?'<button class="btn" data-advised>Classement conseillé</button>':""}</div>`;
+  $(".names-list").scrollTop=y;box.oninput=e=>{if(e.target.id==="f-q"){$(".names-list").innerHTML=grid(e.target.value);$(".names-list").scrollTop=0}};
+  box.onchange=e=>{const id=e.target.dataset?.rank;if(id){const ids=S.favorites.filter(f=>f!==id);ids.splice(+e.target.value,0,id);reorder(ids)}
+    if(e.target.name==="teamtab"){teamTab=e.target.value;$(".names-list").scrollTop=0;teamForm();$("[name=teamtab]:checked").focus()}};if(!box.open){box.showModal();$("[name=teamtab]:checked").focus()}}
+// Les touchers rapides s'envoient l'un après l'autre : le dernier état affiché est toujours le bon.
+function toggle(b){
+  const id=b.dataset.toggle,on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on);
+  queue=queue.then(()=>call("favorite",{id,on})).catch(e=>{toast(e.message);b.setAttribute("aria-pressed",!on)}).then(()=>{if($("#count"))$("#count").textContent=`${S.favorites.length} dans l'équipe`})}
 // Aperçu du classement conseillé : rien ne change avant « Appliquer ».
 async function adviceForm(){
   let r;try{const a=await fetch("api/ranking");if(!a.ok)throw 0;r=await a.json()}catch{return toast("Le classement n'a pas pu être calculé, réessayez")}
@@ -415,6 +421,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.fav){const on=!fav(d.fav);try{await call("favorite",{id:d.fav,on})}catch(e){toast(e.message)}teamForm()}
   else if(d.sheet){const deep=!!sheet;sheet=d.sheet;history[deep?"replaceState":"pushState"](deep?history.state:{inside:1},"","#mods/"+sheet);draw();scrollTo(0,0)}
   else if(d.back!==undefined){if(history.state?.inside)history.back();else{history.replaceState(null,"","#mods");route()}}
+  else if(d.toggle)toggle(b);
   else if(d.team!==undefined)teamForm();
   else if(d.options!==undefined)optionsForm();
   else if(d.photo)photoForm(d.photo);
@@ -430,7 +437,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.usage!==undefined){b.disabled=true;if(await send("usage",{},"Lecture lancée, comptez au moins 5 minutes"))setTimeout(loadSwaps,8000)}
   else if(d.advised!==undefined)await adviceForm();
   else if(d.auto!==undefined){try{await call("order",{});toast("Classement conseillé appliqué")}catch(e){toast(e.message)}teamForm()}
-  else if(d.close!==undefined){$("#dlg").close()}
+  else if(d.close!==undefined){await queue;$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}
   else if(d.sp){const i=$("#p-speed");i.value=Math.min(31,Math.max(0,(+i.value||0)+ +d.sp));pick.speed=i.value;findPlace();$("#result").innerHTML=result()}
   else if(d.new)(d.new==="tw"||d.new==="tb"?phaseForm:form)(d.new);
