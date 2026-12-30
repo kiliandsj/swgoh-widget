@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=11">
+<link rel="stylesheet" href="assets/style.css?v=12">
 </head>
 <body>
 <div class="wrap">
@@ -188,7 +188,7 @@ function teamForm(){
   const mine=()=>S.favorites.filter(charOf).map(id=>{const i=S.favorites.indexOf(id);return `<div class="row" data-id="${esc(id)}"><select data-rank="${esc(id)}" aria-label="Place de ${esc(nameOf(id))}">${S.favorites.map((_,k)=>`<option value="${k}" ${k===i?"selected":""}>${k+1}</option>`).join("")}</select>${face(id,false)}<div class="t"><b>${esc(nameOf(id))}</b></div><span class="grip" aria-hidden="true">${ic("grip")}</span><button class="star" data-fav="${esc(id)}" aria-label="Retirer ${esc(nameOf(id))}">${ic("x")}</button></div>`}).join("");
   const found=q=>[...M.characters].filter(c=>q?plain(c.name+" "+c.en).includes(plain(q)):c.main).slice(0,40).map(c=>`<div class="row">${face(c.id,false)}<div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div><button class="btn ${fav(c.id)?"bare":""}" data-fav="${esc(c.id)}">${fav(c.id)?"Retirer":"Ajouter"}</button></div>`).join("")||'<div class="empty">Aucun personnage.</div>';
   const list=q=>q||!S.favorites.length?found(q):mine();
-  box.innerHTML=`<h2>Modifier l'équipe</h2><p class="hint">Le premier choisit ses modules avant les autres. Ajoutez aussi les personnages dont vous voulez garder les modules : ceux qui ne sont pas ici servent de réserve.</p>
+  box.innerHTML=`<h2>Modifier l'équipe</h2><p class="hint">Le premier choisit ses modules avant les autres. Les personnages absents d'ici servent de réserve.</p>
   <input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Ajouter un personnage" aria-label="Rechercher un personnage à ajouter" value="${esc(q)}"><div class="names-list">${list(q)}</div>
   <div class="bar"><button class="btn main" data-close>Terminé</button>${S.ordered&&!q?'<button class="btn bare" data-auto>Classement automatique</button>':""}</div>`;
   $(".names-list").scrollTop=y;box.oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};
@@ -196,12 +196,15 @@ function teamForm(){
 async function reorder(ids){try{await call("order",{ids})}catch(e){toast(e.message)}teamForm()}
 document.addEventListener("pointerdown",e=>{
   const grip=e.target.closest?.(".grip");if(!grip)return;e.preventDefault();
-  const item=grip.closest(".row"),list=item.parentNode,before=[...list.children].map(r=>r.dataset.id).join();let y=e.clientY,timer;
+  const item=grip.closest(".row"),list=item.parentNode,before=[...list.children].map(r=>r.dataset.id).join();const from=e.clientY;let y=from,frame,last=performance.now(),part=0;
   // Ce sont les voisins qui bougent : retirer de la page la ligne tenue ferait perdre le doigt (iPad surtout), et le glissement s'arrêterait à la première case.
   const mid=r=>r.getBoundingClientRect().top+r.offsetHeight/2;
   const place=()=>{let r;while((r=item.previousElementSibling)&&y<mid(r))item.after(r);while((r=item.nextElementSibling)&&y>=mid(r))item.before(r)};
-  const move=e=>{y=e.clientY;place()},stop=()=>{clearInterval(timer);grip.removeEventListener("pointermove",move);item.classList.remove("drag");const ids=[...list.children].map(r=>r.dataset.id);if(ids.join()!==before)reorder([...ids,...S.favorites.filter(f=>!ids.includes(f))])};
-  timer=setInterval(()=>{const r=list.getBoundingClientRect(),d=y<r.top+36?-9:y>r.bottom-36?9:0;if(d){list.scrollTop+=d;place()}},16);
+  const move=e=>{y=e.clientY;place()},stop=()=>{cancelAnimationFrame(frame);grip.removeEventListener("pointermove",move);item.classList.remove("drag");const ids=[...list.children].map(r=>r.dataset.id);if(ids.join()!==before)reorder([...ids,...S.favorites.filter(f=>!ids.includes(f))])};
+  // Près d'un bord, la liste défile seule : 50 pixels par seconde à l'entrée de la zone, 300 au bord. Jamais avant d'avoir bougé vers ce bord.
+  const roll=t=>{const r=list.getBoundingClientRect(),zone=Math.min(110,r.height/4),up=y<from-6?r.top+zone-y:0,down=y>from+6?y-r.bottom+zone:0,near=Math.min(1,Math.max(up,down)/zone);
+    if(near>0){part+=(up>0?-1:1)*(50+250*near)*Math.min(50,t-last)/1000;const d=Math.trunc(part);if(d){part-=d;list.scrollTop+=d;place()}}else part=0;last=t;frame=requestAnimationFrame(roll)};
+  frame=requestAnimationFrame(roll);
   item.classList.add("drag");grip.setPointerCapture(e.pointerId);grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",stop,{once:true})});
 function optionsForm(){
   const u=X?.usage,n=Object.keys(S.portraits).length;
