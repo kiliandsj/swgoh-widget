@@ -35,7 +35,7 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "stock": [], "done": {}, "held": [], "outbox": [], "tick": 0,
+        "customs": [], "favorites": [], "done": {}, "held": [], "outbox": [], "tick": 0,
         "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
@@ -355,7 +355,7 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "stock": state["stock"], "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
                 "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
@@ -371,8 +371,8 @@ def modules():
 
 def exchanges(query):
     with lock:
-        units, favorites, stock, legends = roster["units"], list(state["favorites"]), list(state["stock"]), state["cache"]["legends"] or []
-    found = w.advise(units, favorites, stock, usage["units"], legends, "between" in query, "sets" in query)
+        units, favorites, legends = roster["units"], list(state["favorites"]), state["cache"]["legends"] or []
+    found = w.advise(units, favorites, usage["units"], legends, "between" in query, "sets" in query)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
@@ -486,10 +486,6 @@ def act(path, body):
             ident = str(body["id"])[:80]
             rest = [f for f in state["favorites"] if f != ident]
             state["favorites"] = [*rest, ident][-300:] if body["on"] else rest
-        elif path == "/api/stock":
-            ident = str(body["id"])[:80]
-            rest = [f for f in state["stock"] if f != ident]
-            state["stock"] = [*rest, ident][-300:] if body["on"] else rest
         elif path == "/api/custom":
             set_custom(body)
         elif path == "/api/background/delete":

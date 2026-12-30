@@ -248,26 +248,26 @@ class Echanges(unittest.TestCase):
     def test_un_de_vitesse_suffit_mais_pas_zero(self):
         mine, same = self.full(10), self.full(10)
         better = self.full(10); better[0] = raw("451", speed=11)
-        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(same, "PETIT", gear=8)), ["VADER"], [], {}, [])), set())
-        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(better, "PETIT", gear=8)), ["VADER"], [], {}, [])), {("VADER", "PETIT", 1)})
+        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(same, "PETIT", gear=8)), ["VADER"], {}, [])), set())
+        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(better, "PETIT", gear=8)), ["VADER"], {}, [])), {("VADER", "PETIT", 1)})
 
     def test_reserve(self):
         strong = unit(self.full(20), "FORT", gear=13)
         r = self.roster(unit(self.full(10)), strong)
-        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], {}, [])), set())
-        self.assertEqual(len(self.moves(w.advise(r, ["VADER"], ["FORT"], {}, []))), 5)  # la flèche n'apporte rien
+        self.assertEqual(len(self.moves(w.advise(r, ["VADER"], {}, []))), 5)  # tout non favori est dans la réserve ; la flèche n'apporte rien
+        self.assertEqual(self.moves(w.advise(r, ["VADER", "FORT"], {}, [])), set())
 
     def test_ensemble_actif_protege(self):
         mine, other = self.full(10), self.full(13, kind="8")
         r = self.roster(unit(mine), unit(other, "PETIT", gear=8))
-        kept = w.advise(r, ["VADER"], [], {}, [])["swaps"][0]
+        kept = w.advise(r, ["VADER"], {}, [])["swaps"][0]
         self.assertEqual((len(kept["moves"]), kept["lost"]), (2, []))
 
     def test_fleche_de_vitesse_avant_ensemble(self):
         mine = [x for x in self.full(10) if x["definitionId"] not in ("452", "456", "455")]
         attack = [raw("452", primary=48), raw("455", speed=1, primary=55)]
         r = self.roster(unit(mine), unit(attack, "A", gear=8), unit([raw("152", primary=5)], "B", gear=8))
-        self.assertIn(("VADER", "B", 2), self.moves(w.advise(r, ["VADER"], [], {}, [])))
+        self.assertIn(("VADER", "B", 2), self.moves(w.advise(r, ["VADER"], {}, [])))
 
     def test_ou_mettre_un_type_vi(self):
         r = self.roster(unit(self.full(10), gear=11), unit(self.full(10), "GRAND", gear=12), unit(self.full(10), "AUTRE", gear=13), {**unit(self.full(1), "ETOILES", gear=13), "currentRarity": 6})
@@ -284,12 +284,12 @@ class Echanges(unittest.TestCase):
 
     def test_type_vi(self):
         r = self.roster(unit(self.full(10), gear=11), unit(self.full(25, dots="6"), "FORT", gear=13))
-        self.assertEqual(self.moves(w.advise(r, ["VADER"], ["FORT"], {}, [])), set())
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], {}, [])), set())
 
     def test_entre_favoris_la_legende_passe_d_abord(self):
         r = self.roster(unit(self.full(20), "PETIT", relic=9), unit(self.full(5), "GLREY", relic=3))
-        self.assertEqual(self.moves(w.advise(r, ["PETIT", "GLREY"], [], {}, [])), set())
-        found = self.moves(w.advise(r, ["PETIT", "GLREY"], [], {}, [], between=True))
+        self.assertEqual(self.moves(w.advise(r, ["PETIT", "GLREY"], {}, [])), set())
+        found = self.moves(w.advise(r, ["PETIT", "GLREY"], {}, [], between=True))
         self.assertIn(("GLREY", "PETIT", 1), found); self.assertIn(("PETIT", "GLREY", 1), found)
 
     def test_usages_changent_le_choix(self):
@@ -298,8 +298,8 @@ class Echanges(unittest.TestCase):
         for _ in range(w.ENOUGH): w.tally(meta, [unit(top)])
         mine, other = self.full(10), self.full(1); other[3] = raw("454", speed=8, primary=53)
         r = self.roster(unit(mine), unit(other, "PETIT", gear=8))
-        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], {}, [])), set())
-        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], meta, [])), {("VADER", "PETIT", 4)})
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], {}, [])), set())
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], meta, [])), {("VADER", "PETIT", 4)})
 
     def test_meilleures_guildes_si_classement_vide(self):
         old = server.comlink

@@ -144,10 +144,10 @@ def order(char, legends):
     return (char["id"] not in legends, -char["relic"], -char["gear"], char["id"])
 
 
-def advise(roster, favorites, stock, meta, legends, between=False, allow_break=False):
+def advise(roster, favorites, meta, legends, between=False, allow_break=False):
     favorites, legends = set(favorites), LEGENDS | set(legends)
     ranked = sorted((c for c in roster if c["id"] in favorites), key=lambda c: order(c, legends))
-    reserve = [c for c in roster if c["id"] not in favorites and (c["gear"] < m.STRONG or c["id"] in stock)]
+    reserve = [c for c in roster if c["id"] not in favorites]
     free = {(c["id"], x["slot"]): x for c in reserve for x in c["mods"]}
     own = {c["id"]: {(c["id"], x["slot"]): x for x in c["mods"]} for c in ranked}
     out = []
