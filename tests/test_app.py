@@ -9,6 +9,7 @@ os.environ["TZ"] = "Europe/Paris"
 sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
 import mods as m
 import schedule as s
+import swaps as w
 import server
 
 TZ = ZoneInfo("Europe/Paris")
@@ -194,9 +195,79 @@ class Modules(unittest.TestCase):
         calls, old = [], server.comlink
         server.comlink = lambda path, body, timeout=0: calls.append(path) or {"latestGamedataVersion": "1", "units": [{"baseId": "VADER", "nameKey": "UNIT_V_NAME_V2"}]}
         try:
-            keys = server.unit_keys(["VADER", "NEUF"], {"unitKeys": {}})
-            self.assertEqual(keys, {"VADER": "UNIT_V_NAME_V2", "NEUF": "UNIT_NEUF_NAME"})
-            calls.clear(); server.unit_keys(["VADER"], {"unitKeys": keys}); self.assertEqual(calls, [])
+            keys = server.unit_keys(["VADER", "NEUF"], {"unitKeys": {}, "legends": None})
+            self.assertEqual(keys[0], {"VADER": "UNIT_V_NAME_V2", "NEUF": "UNIT_NEUF_NAME"})
+            calls.clear(); server.unit_keys(["VADER"], {"unitKeys": keys[0], "legends": keys[1]}); self.assertEqual(calls, [])
+        finally:
+            server.comlink = old
+
+
+class Echanges(unittest.TestCase):
+    """Un favori, une réserve sous l'équipement 12."""
+    def roster(self, *units): return m.read_roster([{"currentRarity": 7, **u} for u in units])
+
+    def full(self, speed, kind="4", dots="5", **kw):
+        return [raw(kind + dots + str(slot), speed=0 if slot == 2 else speed, primary={2: 5, 4: 16, 5: 55, 6: 48}.get(slot, 49), **kw) for slot in range(1, 7)]
+
+    def moves(self, found): return {(c["id"], v["from"], v["slot"]) for c in found["swaps"] for v in c["moves"]}
+
+    def test_un_de_vitesse_suffit_mais_pas_zero(self):
+        mine, same = self.full(10), self.full(10)
+        better = self.full(10); better[0] = raw("451", speed=11)
+        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(same, "PETIT", gear=8)), ["VADER"], [], {}, [])), set())
+        self.assertEqual(self.moves(w.advise(self.roster(unit(mine), unit(better, "PETIT", gear=8)), ["VADER"], [], {}, [])), {("VADER", "PETIT", 1)})
+
+    def test_reserve(self):
+        strong = unit(self.full(20), "FORT", gear=13)
+        r = self.roster(unit(self.full(10)), strong)
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], {}, [])), set())
+        self.assertEqual(len(self.moves(w.advise(r, ["VADER"], ["FORT"], {}, []))), 5)  # la flèche n'apporte rien
+
+    def test_ensemble_actif_protege(self):
+        mine, other = self.full(10), self.full(13, kind="8")
+        r = self.roster(unit(mine), unit(other, "PETIT", gear=8))
+        kept = w.advise(r, ["VADER"], [], {}, [])["swaps"][0]
+        self.assertEqual((len(kept["moves"]), kept["lost"]), (2, []))
+
+    def test_fleche_de_vitesse_avant_ensemble(self):
+        mine = [x for x in self.full(10) if x["definitionId"] not in ("452", "456", "455")]
+        attack = [raw("452", primary=48), raw("455", speed=1, primary=55)]
+        r = self.roster(unit(mine), unit(attack, "A", gear=8), unit([raw("152", primary=5)], "B", gear=8))
+        self.assertIn(("VADER", "B", 2), self.moves(w.advise(r, ["VADER"], [], {}, [])))
+
+    def test_type_vi(self):
+        r = self.roster(unit(self.full(10), gear=11), unit(self.full(25, dots="6"), "FORT", gear=13))
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], ["FORT"], {}, [])), set())
+
+    def test_entre_favoris_la_legende_passe_d_abord(self):
+        r = self.roster(unit(self.full(20), "PETIT", relic=9), unit(self.full(5), "GLREY", relic=3))
+        self.assertEqual(self.moves(w.advise(r, ["PETIT", "GLREY"], [], {}, [])), set())
+        found = self.moves(w.advise(r, ["PETIT", "GLREY"], [], {}, [], between=True))
+        self.assertIn(("GLREY", "PETIT", 1), found); self.assertIn(("PETIT", "GLREY", 1), found)
+
+    def test_usages_changent_le_choix(self):
+        top = self.full(20); top[3] = raw("454", speed=15, primary=53)
+        meta = {}
+        for _ in range(w.ENOUGH): w.tally(meta, [unit(top)])
+        mine, other = self.full(10), self.full(1); other[3] = raw("454", speed=8, primary=53)
+        r = self.roster(unit(mine), unit(other, "PETIT", gear=8))
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], {}, [])), set())
+        self.assertEqual(self.moves(w.advise(r, ["VADER"], [], meta, [])), {("VADER", "PETIT", 4)})
+
+    def test_lecture_des_meilleurs_joueurs(self):
+        old, calls = server.comlink, []
+        def fake(path, body, timeout=0):
+            calls.append(path)
+            return {"player": [{"id": f"p{body['payload']['division']}-{n}"} for n in range(6)]} if path == "/getLeaderboard" else {"rosterUnit": [unit(self.full(20))]}
+        server.comlink = fake
+        try:
+            server.read_usage(pause=0)
+            self.assertEqual((server.usage["players"], server.usage["units"]["VADER"]["n"], calls.count("/player")), (30, 30, 30))
+            self.assertEqual(w.summary("VADER", server.usage["units"])["sets"], [(4, 100)])
+            before = server.usage
+            server.comlink = lambda path, body, timeout=0: {"player": [{"id": "x"}]}
+            with self.assertRaises(RuntimeError): server.read_usage(pause=0)
+            self.assertIs(server.usage, before)  # un échec garde les anciens usages
         finally:
             server.comlink = old
 

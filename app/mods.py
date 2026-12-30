@@ -31,7 +31,7 @@ def amount(stat):
 def read_mod(raw):
     kind, primary = raw["definitionId"], raw["primaryStat"]["stat"]
     return {"set": int(kind[0]), "dots": int(kind[1]), "slot": int(kind[2]), "tier": raw["tier"], "level": raw["level"],
-            "tries": raw.get("rerolledCount") or 0, "primary": primary["unitStatId"],
+            "tries": raw.get("rerolledCount") or 0, "cost": int((raw.get("removeCost") or {}).get("quantity") or 0), "primary": primary["unitStatId"],
             "stats": [[s["stat"]["unitStatId"], amount(s["stat"]), s.get("statRolls") or 1] for s in raw.get("secondaryStat") or []]}
 
 
@@ -41,7 +41,7 @@ def read_roster(units):
     for u in units:
         if not u.get("relic") or u["currentLevel"] < MOD_LEVEL:
             continue
-        out.append({"id": u["definitionId"].split(":")[0], "gear": u["currentTier"], "relic": max(0, u["relic"]["currentTier"] - 2),
+        out.append({"id": u["definitionId"].split(":")[0], "gear": u["currentTier"], "stars": u.get("currentRarity", 7), "relic": max(0, u["relic"]["currentTier"] - 2),
                     "mods": sorted((read_mod(m) for m in u.get("equippedStatMod") or []), key=lambda m: m["slot"])})
     return out
 

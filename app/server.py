@@ -10,18 +10,20 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
 import mods as m
 import schedule as s
+import swaps as w
 
 COMLINK = os.environ.get("COMLINK_URL", "http://comlink:3000").rstrip("/")
 DATA = Path(os.environ.get("DATA_DIR", "/data"))
 WEB = Path(__file__).parent / "web"
 STATE = DATA / "state.json"
 ROSTER = DATA / "roster.json"  # à part : state.json est réécrit toutes les 30 s
+USAGE = DATA / "usage.json"  # usages des meilleurs joueurs, relus chaque semaine
 REFRESH = 15 * 60
 log = logging.getLogger("swgoh")
 lock = threading.RLock()
@@ -32,8 +34,8 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "done": {}, "held": [], "outbox": [], "tick": 0,
-        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "version": "", "at": 0, "error": ""},
+        "customs": [], "favorites": [], "stock": [], "done": {}, "held": [], "outbox": [], "tick": 0,
+        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
 
@@ -60,6 +62,10 @@ roster = json.loads(ROSTER.read_text()) if ROSTER.exists() else {"at": 0, "units
 
 
 # ---------- Comlink ----------
+usage = json.loads(USAGE.read_text()) if USAGE.exists() else {"at": 0, "players": 0, "units": {}}
+progress = {"read": 0, "total": 0}
+
+
 def comlink(path, body, timeout=90):
     request = Request(COMLINK + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
     with urlopen(request, timeout=timeout) as response:
@@ -91,13 +97,14 @@ UNITS = "137438953472"  # collection « units » de /data
 def unit_keys(ids, cache):
     """Clé de texte du nom de chaque personnage. Lecture lourde : seulement si un personnage est nouveau."""
     known = cache["unitKeys"]
-    if all(i in known for i in ids):
-        return known
+    if all(i in known for i in ids) and cache["legends"] is not None:
+        return known, cache["legends"]
     game = comlink("/metadata", {})["latestGamedataVersion"]
     units = comlink("/data", {"payload": {"version": game, "includePveUnits": False, "items": UNITS}, "enums": False}, 300)["units"]
     wanted = set(ids)
     found = {u["baseId"]: u["nameKey"] for u in units if u.get("baseId") in wanted and u.get("nameKey")}
-    return {i: found.get(i) or known.get(i) or f"UNIT_{i}_NAME" for i in ids}
+    legends = [u["baseId"] for u in units if u.get("baseId") in wanted and (u.get("legend") or "galactic_legend" in (u.get("categoryId") or []))]
+    return {i: found.get(i) or known.get(i) or f"UNIT_{i}_NAME" for i in ids}, sorted(set(legends))
 
 
 def read_events(cache):
@@ -163,7 +170,8 @@ def refresh():
     except Exception as error:
         errors.append(f"Profil et guilde : {explain(error)}")
     try:
-        cache["unitKeys"] = new["unitKeys"] = unit_keys([u["id"] for u in roster["units"]], cache)
+        new["unitKeys"], new["legends"] = unit_keys([u["id"] for u in roster["units"]], cache)
+        cache["unitKeys"] = new["unitKeys"]
     except Exception as error:  # sans gravité : les personnages gardent leur identifiant en attendant
         log.warning("Noms des personnages non lus : %s", error)
     try:
@@ -253,6 +261,58 @@ def keep_fresh():
         pause = min(pause * 2, REFRESH) if failed else 15
 
 
+LEAGUE, DIVISIONS = 100, (25, 20, 15, 10, 5)  # Kyber, divisions 1 à 5 : 50 joueurs chacune
+
+
+def read_usage(pause=1):
+    """Modules des meilleurs joueurs Kyber, un profil public par seconde. Seuls des totaux par personnage sont gardés."""
+    global usage
+    players = []
+    for division in DIVISIONS:
+        board = comlink("/getLeaderboard", {"payload": {"leaderboardType": 6, "league": LEAGUE, "division": division}, "enums": False})
+        players += [p.get("id") or p.get("playerId") for p in board.get("player") or []]
+        time.sleep(pause)
+    players = [p for p in dict.fromkeys(players) if p]
+    units, read, failed = {}, 0, 0
+    progress.update(read=0, total=len(players))
+    try:
+        for ident in players:
+            try:
+                w.tally(units, comlink("/player", {"payload": {"playerId": ident}, "enums": False}).get("rosterUnit") or [])
+                read, failed = read + 1, 0
+            except Exception as error:
+                failed += 1
+                log.warning("Profil non lu : %s", explain(error))
+                if failed >= 5:
+                    raise RuntimeError("lecture des meilleurs joueurs interrompue") from error
+                time.sleep(20 * pause)  # le jeu limite le nombre de demandes
+            progress["read"] = read
+            time.sleep(pause)
+        if read < 25:
+            raise RuntimeError(f"seulement {read} joueurs lus")
+    finally:
+        progress.update(read=0, total=0)
+    fresh = {"at": int(time.time()), "players": read, "units": units}
+    temp = USAGE.with_suffix(".tmp")
+    temp.write_text(json.dumps(fresh))
+    temp.replace(USAGE)
+    usage = fresh
+    log.info("Modules de %s joueurs Kyber lus", read)
+
+
+def keep_usage():
+    """Une lecture par semaine, après la première lecture réussie du profil. Nouvel essai une heure après un échec."""
+    while True:
+        wait = 60
+        if state["cache"]["at"] and time.time() - usage["at"] > 7 * s.DAY:
+            try:
+                read_usage()
+            except Exception as error:
+                log.warning("Meilleurs joueurs : %s", explain(error))
+                wait = s.HOUR
+        time.sleep(wait)
+
+
 def loop(work, pause):
     while True:
         try:
@@ -271,7 +331,7 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "stock": state["stock"], "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
                 "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
@@ -283,6 +343,13 @@ def modules():
         names = {i: texts.get(k, "") for i, k in keys.items()}
     return {"at": at, "characters": m.analyse(units, names), "limits": m.LIMITS, "slots": m.SLOTS, "stats": m.STATS, "colors": m.COLORS,
             "sets": {k: name for k, (name, _) in m.SETS.items()}}
+
+
+def exchanges(query):
+    with lock:
+        units, favorites, stock, legends = roster["units"], list(state["favorites"]), list(state["stock"]), state["cache"]["legends"] or []
+    found = w.advise(units, favorites, stock, usage["units"], legends, "between" in query, "sets" in query)
+    return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
 def leads(value):
@@ -383,6 +450,10 @@ def act(path, body):
             ident = str(body["id"])[:80]
             rest = [f for f in state["favorites"] if f != ident]
             state["favorites"] = [*rest, ident][-300:] if body["on"] else rest
+        elif path == "/api/stock":
+            ident = str(body["id"])[:80]
+            rest = [f for f in state["stock"] if f != ident]
+            state["stock"] = [*rest, ident][-300:] if body["on"] else rest
         elif path == "/api/custom":
             set_custom(body)
         elif path == "/api/background/delete":
@@ -426,6 +497,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, view())
         elif path == "/api/mods":
             self.reply(200, modules())
+        elif path == "/api/swaps":
+            self.reply(200, exchanges(parse_qs(urlparse(self.path).query)))
         elif path == "/api/health":
             self.reply(200, {"ok": True})
         elif path in FILES:
@@ -477,6 +550,7 @@ def main():
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # sinon Docker attend 10 s avant de forcer l'arrêt
     threading.Thread(target=keep_fresh, daemon=True).start()
+    threading.Thread(target=keep_usage, daemon=True).start()
     threading.Thread(target=loop, args=(tick, 30), daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
     log.info("Application prête sur le port %s", port)

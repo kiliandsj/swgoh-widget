@@ -40,9 +40,14 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux.
 
+- **Échanger** : meilleurs modules à prendre à la réserve (personnages non favoris sous l'équipement 12, ou désignés) pour les favoris, et entre favoris sur demande. Un ensemble actif n'est jamais cassé sans autorisation.
 - **Améliorer** : modules qui atteignent le seuil de vitesse de leur couleur, puis modules à calibrer.
 - **Remplacer** : emplacements vides, moins de 5 points, vitesse trop basse, flèche sans vitesse, niveau inférieur à 15, ensemble incomplet.
 - **Trier** : vendre, garder ou améliorer un module saisi à la main, et personnages sur qui il serait plus rapide.
+
+### Usages des meilleurs joueurs
+
+Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Le calcul des échanges est dans `app/swaps.py`, et ses poids en tête du fichier.
 
 Les seuils sont dans `LIMITS` (`app/mods.py`). Ce sont des conventions de joueurs, pas des règles du jeu.
 
