@@ -112,6 +112,15 @@ class Horaires(unittest.TestCase):
             self.assertEqual((found[0]["title"], found[0]["end"], found[1]["title"]), ("Grande Arène : inscription", at(2026, 12, 30, 23), "Grande Arène : défense, manche 1"))
             self.assertEqual(found[-1]["end"], start + 21 * s.DAY)
 
+    def test_grande_arene_une_seule_piste(self):
+        start = at(2026, 12, 29, 23)
+        events = [{"id": "CHAMPIONSHIPS_X", "type": 10, "name": "GA", "start": start + s.DAY, "end": start + 22 * s.DAY},
+                  {"id": "SAISON", "type": 3, "name": "SEASON_87_EVENT_NAME", "start": start, "end": start + 22 * s.DAY},
+                  {"id": "CHAMPIONSHIPS_Y", "type": 10, "name": "GA", "start": start + 28 * s.DAY, "end": start + 50 * s.DAY}]
+        found = [i for i in s.event_items(events, 1200, TZ)]
+        self.assertEqual([i["start"] for i in found], [start + n * s.DAY for n in [*range(21), *range(28, 49)]])
+        self.assertEqual(found[0]["title"], "Grande Arène : inscription")
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 

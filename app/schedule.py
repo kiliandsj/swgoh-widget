@@ -139,10 +139,21 @@ def is_grand_arena(event):
     return str(event["type"]) == str(GAC) or "GRAND_ARENA" in ident or "CHAMPIONSHIP" in ident or bool(re.fullmatch(r"SEASON[ _]\d+([ _]EVENT[ _]NAME)?", name))
 
 
+def seasons(events):
+    """Une saison arrive en plusieurs événements qui se chevauchent : l'inscription commence avec le premier."""
+    merged = []
+    for event in sorted(events, key=lambda e: e["start"]):
+        if merged and event["start"] < merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], event["end"])
+        else:
+            merged.append([event["start"], event["end"]])
+    return merged
+
+
 def is_ongoing(event):
     """Événement suivi sur la durée ou simple bonus : rien à cocher comme fait."""
     name = event["name"].lower().strip()
-    return "conquest" in event["id"].lower() or name.startswith("conquête") or "récompenses doublées" in name
+    return "conquest" in event["id"].lower() or name.startswith("conquête") or bool(re.search(r"récompenses (doubl|tripl)", name))
 
 
 def marquee_items(event, reset, tz):
@@ -156,16 +167,18 @@ def marquee_items(event, reset, tz):
 
 
 def event_items(events, reset, tz):
-    challenges = {}  # les défis d'une même échéance se font en un seul sim multiple
+    arena, challenges = [], {}  # les défis d'une même échéance se font en un seul sim multiple
     for event in events:
         if is_challenge(event):
             challenges.setdefault(event["end"], []).append(event)
         elif is_grand_arena(event) and event["end"] < PERMANENT:
-            yield from gac_items(event["start"], event["end"])
+            arena.append(event)
         elif "marquee" in event["id"].lower() and event["end"] < PERMANENT:
             yield from marquee_items(event, reset, tz)
         elif event["end"] < PERMANENT:
             yield item("ev-" + event["id"], "events", event["name"], event["start"], event["end"], ongoing=is_ongoing(event))
+    for start, end in seasons(arena):
+        yield from gac_items(start, end)
     for end, group in challenges.items():
         if end < PERMANENT:
             count = len({e["id"] for e in group})

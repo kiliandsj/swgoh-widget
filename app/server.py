@@ -499,6 +499,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, modules())
         elif path == "/api/swaps":
             self.reply(200, exchanges(parse_qs(urlparse(self.path).query)))
+        elif path == "/api/events":  # données brutes, pour comprendre un événement mal affiché
+            self.reply(200, state["cache"]["events"])
         elif path == "/api/health":
             self.reply(200, {"ok": True})
         elif path in FILES:
