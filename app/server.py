@@ -36,7 +36,7 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "ordered": False, "goals": {}, "fullSets": True, "done": {}, "held": [], "outbox": [], "tick": 0,
+        "customs": [], "favorites": [], "ordered": False, "goals": {}, "onlyFullSets": False, "done": {}, "held": [], "outbox": [], "tick": 0,
         "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "english": {}, "englishVersion": "", "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
@@ -384,7 +384,7 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": favorites(), "ordered": state["ordered"], "goals": state["goals"], "fullSets": state["fullSets"], "portraits": portraits(), "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": favorites(), "ordered": state["ordered"], "goals": state["goals"], "fullSets": state["onlyFullSets"], "portraits": portraits(), "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
                 "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
@@ -430,7 +430,7 @@ def modules():
 def exchanges():
     with lock:
         units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
-        loose, full = list(roster["loose"]), state["fullSets"]
+        loose, full = list(roster["loose"]), state["onlyFullSets"]
     found = w.advise(units, ranked, usage["units"], legends, full, goals, loose)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
@@ -556,7 +556,7 @@ def act(path, body):
             if goal in w.GOALS:
                 state["goals"][ident] = goal
         elif path == "/api/sets":
-            state["fullSets"] = bool(body["on"])
+            state["onlyFullSets"] = bool(body["on"])
         elif path == "/api/swapped":  # la prochaine lecture du jeu rétablit la réalité en cas d'erreur
             roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]])
             roster["swapped"] = time.time()
