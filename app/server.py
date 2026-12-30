@@ -383,7 +383,18 @@ def favorites():
     """Favoris, du plus important au moins important."""
     if state["ordered"]:
         return list(state["favorites"])
-    return w.automatic(roster["units"], state["favorites"], state["cache"]["legends"] or [])
+    return suggested()
+
+
+def suggested():
+    return w.automatic(roster["units"], state["favorites"], state["cache"]["legends"] or [], usage["units"])
+
+
+def ranking():
+    """Classement conseillé, avec ce qui l'explique, pour l'aperçu."""
+    with lock:
+        legends = w.LEGENDS | set(state["cache"]["legends"] or [])
+        return {"at": usage["at"], "players": usage["players"], "list": [{"id": i, "legend": i in legends, "speed": w.demand(i, usage["units"])} for i in suggested()]}
 
 
 def portraits():
@@ -522,7 +533,7 @@ def act(path, body):
             ident = str(body["id"])[:80]
             rest = [f for f in state["favorites"] if f != ident]
             state["favorites"] = [*rest, ident][-300:] if body["on"] else rest
-        elif path == "/api/order":  # sans liste : retour à l'ordre automatique
+        elif path == "/api/order":  # sans liste : retour au classement conseillé
             wanted = [str(i) for i in body.get("ids") or []]
             if wanted and (len(set(wanted)) != len(wanted) or set(wanted) != set(state["favorites"])):
                 raise ValueError("La liste des favoris a changé, rechargez la page")
@@ -582,6 +593,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, modules())
         elif path == "/api/swaps":
             self.reply(200, exchanges(parse_qs(urlparse(self.path).query)))
+        elif path == "/api/ranking":
+            self.reply(200, ranking())
         elif path == "/api/place":
             try:
                 self.reply(200, placement(parse_qs(urlparse(self.path).query)))

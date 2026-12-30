@@ -170,15 +170,26 @@ def place(roster, favorites, meta, legends, mod, goals={}):
     return {"found": [x for x in found if x["rank"]] + others, "refused": [x for x in refused if not first or rank[x["id"]] < first]}
 
 
-def order(char, legends):
-    """Priorité automatique : légendes galactiques, puis relique et équipement."""
-    return (char["id"] not in legends, -char["relic"], -char["gear"], char["id"])
+def demand(ident, meta):
+    """Vitesse que les meilleurs joueurs donnent à ce personnage par ses modules : stats secondaires, flèche et ensemble. None sans assez d'exemples.
+    Eux aussi manquent de modules rapides : ils les mettent là où cela compte le plus."""
+    t = meta.get(ident)
+    if not t or t["n"] < ENOUGH:
+        return None
+    arrows, sets = t["primary"].get(str(m.ARROW), {}).get(str(m.SPEED), 0), t["sets"].get("4", 0)
+    return round((t["speed"] + ARROW * arrows + WORTH[SIZES[4]] * sets) / t["n"])
 
 
-def automatic(roster, favorites, legends):
-    """Ordre proposé tant que le joueur n'a pas fixé le sien."""
+def order(char, legends, meta={}):
+    """Classement conseillé : légendes galactiques, puis vitesse donnée par les meilleurs joueurs. Relique et équipement départagent."""
+    speed = demand(char["id"], meta)
+    return (char["id"] not in legends, speed is None, -(speed or 0), -char["relic"], -char["gear"], char["id"])
+
+
+def automatic(roster, favorites, legends, meta={}):
+    """Ordre utilisé tant que le joueur n'a pas fixé le sien."""
     chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
-    return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends)) + [f for f in favorites if f not in chars]
+    return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends, meta)) + [f for f in favorites if f not in chars]
 
 
 def advise(roster, favorites, meta, legends, between=False, allow_break=False, goals={}):

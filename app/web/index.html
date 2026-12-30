@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=12">
+<link rel="stylesheet" href="assets/style.css?v=13">
 </head>
 <body>
 <div class="wrap">
@@ -189,10 +189,19 @@ function teamForm(){
   const found=q=>[...M.characters].filter(c=>q?plain(c.name+" "+c.en).includes(plain(q)):c.main).slice(0,40).map(c=>`<div class="row">${face(c.id,false)}<div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div><button class="btn ${fav(c.id)?"bare":""}" data-fav="${esc(c.id)}">${fav(c.id)?"Retirer":"Ajouter"}</button></div>`).join("")||'<div class="empty">Aucun personnage.</div>';
   const list=q=>q||!S.favorites.length?found(q):mine();
   box.innerHTML=`<h2>Modifier l'équipe</h2><p class="hint">Le premier choisit ses modules avant les autres. Les personnages absents d'ici servent de réserve.</p>
-  <input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Ajouter un personnage" aria-label="Rechercher un personnage à ajouter" value="${esc(q)}"><div class="names-list">${list(q)}</div>
-  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.ordered&&!q?'<button class="btn bare" data-auto>Classement automatique</button>':""}</div>`;
+  <input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Ajouter un personnage" aria-label="Rechercher un personnage à ajouter" value="${esc(q)}"><div class="names-list tall">${list(q)}</div>
+  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.favorites.length>1&&!q?'<button class="btn" data-advised>Classement conseillé</button>':""}</div>`;
   $(".names-list").scrollTop=y;box.oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};
   box.onchange=e=>{const id=e.target.dataset?.rank;if(id){const ids=S.favorites.filter(f=>f!==id);ids.splice(+e.target.value,0,id);reorder(ids)}};if(!box.open)box.showModal()}
+// Aperçu du classement conseillé : rien ne change avant « Appliquer ».
+async function adviceForm(){
+  let r;try{const a=await fetch("api/ranking");if(!a.ok)throw 0;r=await a.json()}catch{return toast("Le classement n'a pas pu être calculé, réessayez")}
+  const l=r.list.filter(x=>charOf(x.id)),now=S.favorites.filter(charOf),same=l.every((x,i)=>x.id===now[i]);
+  const shift=(x,i)=>{const d=now.indexOf(x.id)-i;return d?`<span class="mv ${d>0?"upw":""}">${d>0?"▲":"▼"} ${Math.abs(d)}</span>`:""};
+  $("#dlg").innerHTML=`<h2>Classement conseillé</h2><p class="hint">${r.at?`Légendes galactiques, puis vitesse que les ${r.players} meilleurs joueurs donnent à chacun par les modules.`:"Les meilleurs joueurs ne sont pas encore lus : l'ordre suit la relique et l'équipement."}${S.ordered?"":" C'est le classement que vous utilisez : il se met à jour chaque semaine."}</p>
+  <div class="names-list tall">${l.map((x,i)=>`<div class="row"><span class="pos">${i+1}</span>${face(x.id,false)}<div class="t"><b>${esc(nameOf(x.id))}</b><small>${x.legend?"Légende galactique":x.speed===null&&r.at?"Trop peu d'exemples":""}</small></div>${shift(x,i)}${x.speed===null?"":`<div class="left"><strong>+${x.speed}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
+  <div class="bar">${S.ordered?`<button class="btn main" data-auto>${same?"Suivre ce classement":"Appliquer"}</button>`:""}<button class="btn" data-team>Retour</button></div>`;
+  $("#dlg").onchange=$("#dlg").oninput=null}
 async function reorder(ids){try{await call("order",{ids})}catch(e){toast(e.message)}teamForm()}
 document.addEventListener("pointerdown",e=>{
   const grip=e.target.closest?.(".grip");if(!grip)return;e.preventDefault();
@@ -409,7 +418,8 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.extra!==undefined){extra=true;$("#result").innerHTML=result()}
   else if(d.swaps!==undefined)loadSwaps();
   else if(d.usage!==undefined){b.disabled=true;if(await send("usage",{},"Lecture lancée, comptez au moins 5 minutes"))setTimeout(loadSwaps,8000)}
-  else if(d.auto!==undefined){try{await call("order",{})}catch(e){toast(e.message)}teamForm()}
+  else if(d.advised!==undefined)await adviceForm();
+  else if(d.auto!==undefined){try{await call("order",{});toast("Classement conseillé appliqué")}catch(e){toast(e.message)}teamForm()}
   else if(d.close!==undefined){$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}
   else if(d.sp){const i=$("#p-speed");i.value=Math.min(31,Math.max(0,(+i.value||0)+ +d.sp));pick.speed=i.value;findPlace();$("#result").innerHTML=result()}

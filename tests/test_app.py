@@ -291,6 +291,26 @@ class Echanges(unittest.TestCase):
             mod = {"slot": 1, "set": 4, "dots": 5, "tier": 5, "level": 15, "primary": 49, "stats": [[5, 25, 1]]}
             self.assertEqual([x["id"] for x in w.place(r, favorites, {}, [], mod)["found"]][:2], favorites)  # priorité avant gain
 
+    def test_classement_conseille(self):
+        use = lambda speed, arrow, sets, n=100: {"n": n, "speed": speed * n, "primary": {"2": {"5": round(arrow * n)}}, "sets": {"4": round(sets * n)}, "rolls": {}}
+        meta = {"REVAN": use(110, 0.95, 0.9), "SOLDAT": use(70, 0.3, 0.1), "GLREY": use(60, 1, 0), "RARE": use(150, 1, 1, n=3)}
+        chars = [unit(self.full(5), "SOLDAT", relic=9), unit(self.full(5), "RARE", relic=9), unit(self.full(5), "REVAN", relic=0), unit(self.full(5), "GLREY", relic=1)]
+        r = self.roster(*chars)
+        self.assertEqual(w.demand("REVAN", meta), 152)
+        self.assertIsNone(w.demand("RARE", meta))
+        self.assertEqual(w.automatic(r, ["SOLDAT", "RARE", "REVAN", "GLREY"], [], meta), ["GLREY", "REVAN", "SOLDAT", "RARE"])
+        self.assertEqual(w.automatic(r, ["REVAN", "SOLDAT"], [], {}), ["SOLDAT", "REVAN"])  # avant la première lecture : relique
+        saved = server.usage, server.roster
+        try:
+            server.state, server.usage, server.roster = server.defaults(), {"at": 1, "players": 250, "units": meta}, {"at": 1, "units": r}
+            for i in ("SOLDAT", "REVAN", "GLREY"): server.act("/api/favorite", {"id": i, "on": True})
+            self.assertEqual(server.favorites(), ["GLREY", "REVAN", "SOLDAT"])
+            server.act("/api/order", {"ids": ["SOLDAT", "GLREY", "REVAN"]}); self.assertEqual(server.favorites(), ["SOLDAT", "GLREY", "REVAN"])  # le choix du joueur prime
+            self.assertEqual([x["id"] for x in server.ranking()["list"]], ["GLREY", "REVAN", "SOLDAT"])
+            server.act("/api/order", {}); self.assertEqual(server.favorites(), ["GLREY", "REVAN", "SOLDAT"])
+        finally:
+            server.usage, server.roster = saved
+
     def test_objectif(self):
         tough, fast = self.full(10), self.full(10)
         tough[0], fast[0] = raw("451", speed=10), raw("451", speed=14)

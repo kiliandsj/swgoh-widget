@@ -40,11 +40,21 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux.
 
-- **Mon équipe** : favoris du joueur, dans son ordre de priorité. Chaque fiche donne un seul conseil par emplacement : échanger, améliorer, à remplacer ou garder. Tous les autres personnages servent de réserve. Un ensemble actif n'est jamais cassé sans autorisation.
+- **Mon équipe** : favoris du joueur, dans l'ordre de priorité. Chaque fiche donne un seul conseil par emplacement : échanger, améliorer, à remplacer ou garder. Tous les autres personnages servent de réserve. Un ensemble actif n'est jamais cassé sans autorisation.
 - **Matériaux** : tous les modules de l'équipe à améliorer, le meilleur en premier, y compris ceux qui arrivent par échange.
 - **J'ai un module** : vendre, garder ou améliorer un module saisi à la main (Type V ou VI), et personnages sur qui le mettre.
 
 Chaque personnage peut avoir un objectif (vitesse, dégâts, résistance, pouvoir). Sans objectif, le calcul suit les meilleurs joueurs. Les poids sont dans `GOALS` (`app/swaps.py`).
+
+### Classement conseillé
+
+Ordre par défaut des favoris, que le joueur peut réorganiser à sa guise ; son ordre est alors conservé.
+
+1. Légendes galactiques.
+2. Vitesse moyenne que les meilleurs joueurs donnent au personnage par ses modules : stats secondaires, flèche à vitesse (30) et ensemble Vitesse (15). La vitesse de base ne compte pas.
+3. Personnages avec moins de 10 exemples.
+
+Relique et équipement ne font que départager. Le calcul (`demand` et `order`, `app/swaps.py`) suit la lecture hebdomadaire des meilleurs joueurs : un nouveau personnage se classe donc seul.
 
 ### Vignettes des personnages
 
