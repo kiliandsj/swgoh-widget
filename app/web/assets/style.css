@@ -103,6 +103,7 @@ details[open] summary::after{transform:rotate(225deg);margin-top:4px}details .in
 .v-sell{--g:var(--late)}.v-keep{--g:#aebbc7}.v-upgrade{--g:#5fd08a}
 .sort{display:grid;gap:28px}.names-list{max-height:46dvh;overflow:auto;margin:12px 0;border:1px solid var(--line);border-radius:6px}.names-list .row{min-height:52px;padding-block:4px}
 .swap{margin-top:26px}.swap .t small{display:block}.swap .left strong{white-space:nowrap}.swap .hrow{margin-bottom:2px}.swap .hint{margin:4px 0 10px}.tot{font:600 21px/1 var(--head);color:#5fd08a;white-space:nowrap}
+.gr{display:inline-block;padding:1px 7px;border-radius:4px;font:600 14px/1.4 var(--head);background:#2a3a4b;color:var(--ink);white-space:nowrap;vertical-align:1px}.gr-C{background:#5fd08a;color:#0c131c}.gr-B{background:#5eabff;color:#0c131c}.gr-A{background:#bb93ff;color:#0c131c}.gr-S,.gr-SS,.gr-SSS{background:#f5c26b;color:#0c131c}
 /* Frise */
 .tl{display:grid;grid-template-columns:172px 1fr;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .names>div{padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;line-height:1.1;border-top:1px solid var(--line)}

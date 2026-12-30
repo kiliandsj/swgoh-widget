@@ -49,7 +49,11 @@ La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux d
 
 Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Le calcul des échanges est dans `app/swaps.py`, et ses poids en tête du fichier.
 
-Les seuils sont dans `LIMITS` (`app/mods.py`). Ce sont des conventions de joueurs, pas des règles du jeu.
+### Note des modules
+
+La note et la lettre approchent celles de swgoh.gg : les poids ont été déduits de 42 modules notés sur le site (`WEIGHTS` et `LETTERS`, `app/mods.py`). Écart typique : 3 points. Le seuil de SSS est supposé.
+
+Les seuils de vitesse sont dans `LIMITS` (`app/mods.py`). Ce sont des conventions de joueurs, pas des règles du jeu.
 
 ## Mise à jour
 

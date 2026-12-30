@@ -6,7 +6,7 @@ LEGENDS = {"GLREY", "SUPREMELEADERKYLOREN", "GRANDMASTERLUKE", "SITHPALPATINE", 
 ENOUGH = 10       # exemples nécessaires pour croire l'usage d'un personnage
 PRIMARY = 15      # une stat principale idéale vaut 15 de vitesse
 ARROW = 30         # une flèche à vitesse en donne 30 : aucun bonus d'ensemble ne le compense
-EXTRA = 0.8       # un tirage de la stat secondaire la plus utile, hors vitesse
+EXTRA = 1.2       # un tirage de la stat secondaire la plus utile, hors vitesse
 WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
 KEEP_FAV = 1.9    # avance de plus s'il faut le prendre à un autre favori
@@ -143,7 +143,7 @@ def advise(roster, favorites, stock, meta, legends, between=False, allow_break=F
             free.pop(key, None)
             own.get(key[0], {}).pop(key, None)
             gain = note(mod, use, old) - (note(old, use, old) if old else 0)
-            moves.append({"slot": key[1], "from": key[0], "mod": {**mod, "speed": m.speed_of(mod)}, "old": old and {**old, "speed": m.speed_of(old)},
+            moves.append({"slot": key[1], "from": key[0], "mod": {**mod, "speed": m.speed_of(mod), "grade": m.grade(mod)}, "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)},
                           "gain": round(gain, 1), "cost": mod["cost"] + (old["cost"] if old else 0)})
         for key in own[char["id"]].keys() - set(chosen):  # les modules remplacés redeviennent disponibles pour les suivants
             free[key] = own[char["id"]][key]

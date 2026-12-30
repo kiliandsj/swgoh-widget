@@ -50,6 +50,21 @@ def speed_of(mod):
     return next((value for stat, value, _ in mod["stats"] if stat == SPEED), 0)
 
 
+# Note approchée de celle de swgoh.gg, déduite de 42 modules notés sur le site :
+# (meilleur tirage en Type V, points pour ce tirage).
+WEIGHTS = {5: (6, 12), 55: (1.125, 3.4), 56: (2.25, 3.5), 48: (0.563, 2.2), 49: (1.7, 1.3), 53: (2.25, 0.9), 17: (2.25, 1.9),
+           18: (2.25, 0.5), 41: (45.6, 3.3), 42: (9.8, 0.6), 1: (428, 1.4), 28: (830, 1.3)}
+# Le seuil de SSS est supposé : aucun exemple. Les flèches n'ont presque jamais de vitesse secondaire, d'où une échelle à part.
+LETTERS = ((80, "SSS"), (66, "SS"), (64, "S"), (48.4, "A"), (30, "B"), (15.7, "C"), (0, "D"))
+ARROW_LETTERS = ((25, "B"), (18, "C"), (0, "D"))
+
+
+def grade(mod):
+    score = round(sum(value / WEIGHTS[stat][0] * WEIGHTS[stat][1] for stat, value, _ in mod["stats"] if stat in WEIGHTS), 1)
+    scale = ARROW_LETTERS if mod["slot"] == ARROW else LETTERS
+    return {"score": score, "letter": next(letter for low, letter in scale if score >= low)}
+
+
 def upgrade(mod, gear):
     """Prochaine étape d'un module qui mérite des matériaux : (famille, texte) ou None."""
     tier, dots, first = mod["tier"], mod["dots"], "Monter au niveau 15, puis " if mod["level"] < 15 else ""
@@ -111,8 +126,8 @@ def analyse(roster, names):
         mods = []
         for mod in char["mods"]:
             step = upgrade(mod, char["gear"])
-            mods.append({**mod, "speed": speed_of(mod), "step": step and {"kind": step[0], "text": step[1]}})
+            mods.append({**mod, "speed": speed_of(mod), "grade": grade(mod), "step": step and {"kind": step[0], "text": step[1]}})
         issues = problems(char)
         out.append({"id": char["id"], "name": names.get(char["id"]) or char["id"].replace("_", " ").capitalize(), "gear": char["gear"],
-                    "relic": char["relic"], "main": char["gear"] >= STRONG, "mods": mods, "issues": issues, "weight": sum(i[0] for i in issues)})
+                    "relic": char["relic"], "main": char["gear"] >= STRONG, "score": round(sum(x["grade"]["score"] for x in mods) / len(mods)) if mods else None, "mods": mods, "issues": issues, "weight": sum(i[0] for i in issues)})
     return sorted(out, key=lambda c: (-c["relic"], -c["gear"], -c["weight"], c["name"]))

@@ -213,6 +213,16 @@ class Modules(unittest.TestCase):
             server.comlink = old
 
 
+class Notes(unittest.TestCase):
+    def test_exemples_du_site(self):
+        for note, letter, slot, stats in (
+                (24.7, "C", 3, [(1, 266), (56, 1.39), (5, 10), (28, 561)]), (38.0, "B", 5, [(42, 12), (55, 0.84), (28, 1392), (5, 15)]),
+                (10.9, "D", 2, [(48, 0.94), (55, 0.67), (28, 798), (18, 1.99)]), (54.1, "A", 6, [(42, 21), (5, 20), (56, 3.67), (49, 9.3)]),
+                (53.6, "A", 3, [(1, 820), (55, 1.24), (5, 22), (41, 86)]), (4.8, "D", 4, [(28, 531), (1, 580), (55, 1.24), (18, 2.21)])):
+            got = m.grade({"slot": slot, "stats": [[stat, value, 1] for stat, value in stats]})
+            self.assertEqual(got["letter"], letter); self.assertLess(abs(got["score"] - note), 6)
+
+
 class Echanges(unittest.TestCase):
     """Un favori, une réserve sous l'équipement 12."""
     def roster(self, *units): return m.read_roster([{"currentRarity": 7, **u} for u in units])

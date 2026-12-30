@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=7">
+<link rel="stylesheet" href="assets/style.css?v=8">
 </head>
 <body>
 <div class="wrap">
@@ -82,6 +82,7 @@ const shape=(slot,cls="",dots=5)=>`<svg class="mod ${cls}" viewBox="0 0 40 40" a
 const fav=id=>S.favorites.includes(id),byFav=(a,b)=>fav(b.id)-fav(a.id);
 const scope=()=>modScope||(S.favorites.length?"fav":"all"),chars=()=>M.characters.filter(c=>scope()==="fav"?fav(c.id):c.main||fav(c.id));
 const star=c=>`<button class="star" data-fav="${esc(c.id)}" aria-pressed="${fav(c.id)}" aria-label="Favori : ${esc(c.name)}">${ic("star")}</button>`;
+const badge=m=>`<span class="gr gr-${m.grade.letter}">${m.grade.letter} ${Math.round(m.grade.score)}</span>`;
 const power=c=>c.relic?"Relique "+c.relic:"Équipement "+c.gear;
 const FEM={gris:"grise",vert:"verte",bleu:"bleue",violet:"violette",or:"or"},tint=m=>{const c=M.colors[m.tier-1];return m.slot===2||m.slot===6?FEM[c]:c};
 const modName=m=>`${M.slots[m.slot]} ${tint(m)}${m.dots===6?" Type VI":""}, ${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.set]}`;
@@ -102,14 +103,14 @@ function swapList(){
   const none=!S.favorites.length?"Choisissez vos favoris : ce sont eux qui recevront les meilleurs modules.":!X.swaps.length?(X.available||between?"Aucun échange utile : vos favoris ont déjà les meilleurs modules disponibles.":"Votre réserve est vide. Équipez vos modules libres sur des personnages non favoris sous l'équipement 12, puis touchez Actualiser."):"";
   return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}</p>${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
   <p class="hint">${[c.legend?"Légende galactique":"",c.sets.length?`complète ${c.sets.map(s=>M.sets[s]).join(" et ")}`:"",c.lost.length?`casse ${c.lost.map(s=>M.sets[s]).join(" et ")}`:"",c.cost?`jusqu'à ${num(c.cost)} crédits`:""].filter(Boolean).join(" · ")}</p>
-  <div class="list">${c.moves.map(v=>`<div class="row">${shape(v.slot,"g"+v.mod.tier,v.mod.dots)}<div class="t"><b>${M.slots[v.slot]} ${tint(v.mod)} de ${esc(nameOf(v.from))}</b><small>${esc(brief(v.mod))}</small><small class="old">${v.old?`Remplace : ${esc(brief(v.old))}`:"Emplacement vide"}</small>${why(v,c)}</div>${v.slot===2?"":`<div class="left"><strong>${plus(v.mod.speed-(v.old?.speed||0))||"="}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
+  <div class="list">${c.moves.map(v=>`<div class="row">${shape(v.slot,"g"+v.mod.tier,v.mod.dots)}<div class="t"><b>${M.slots[v.slot]} ${tint(v.mod)} de ${esc(nameOf(v.from))} ${badge(v.mod)}</b><small>${esc(brief(v.mod))}</small><small class="old">${v.old?`Remplace : ${esc(brief(v.old))}, note ${v.old.grade.letter} ${Math.round(v.old.grade.score)}`:"Emplacement vide"}</small>${why(v,c)}</div>${v.slot===2?"":`<div class="left"><strong>${plus(v.mod.speed-(v.old?.speed||0))||"="}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
   ${c.use?`<p class="hint">Meilleurs joueurs : ${c.use.sets.map(([s,p])=>`${M.sets[s]} ${p} %`).join(", ")}. Vitesse des modules : ${c.use.speed} en moyenne.</p>`:""}</section>`).join("")+rest(X.swaps)}`}
 function swapper(){if(!X)loadSwaps();
   return `<div class="bar" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="between" ${between?"checked":""}>Échanger aussi entre favoris</label><label class="check"><input type="checkbox" id="breaksets" ${breakSets?"checked":""}>Autoriser à casser un ensemble</label></div><div id="swaps">${X?swapList():'<div class="empty">Calcul des échanges…</div>'}</div>`}
 const LIMIT=12,cut=l=>more?l:l.slice(0,LIMIT),rest=l=>!more&&l.length>LIMIT?`<button class="btn bare" data-more>Voir les ${l.length-LIMIT} suivants</button>`:"";
 function upgrades(){
   const all=chars().flatMap(c=>c.mods.filter(m=>m.step&&(m.step.kind!=="arrow"||fav(c.id))).map(m=>({id:c.id,c,m}))),potential=x=>x.m.speed+(5-x.m.tier)*1.1;
-  const row=({c,m})=>`<div class="row">${shape(m.slot,"g"+m.tier,m.dots)}<div class="t"><b>${esc(c.name)}</b><small>${esc(modName(m))}</small><span class="act">${esc(m.step.text)}</span></div>${m.slot===2?"":`<div class="left"><strong>+${m.speed}</strong><small>vitesse</small></div>`}</div>`;
+  const row=({c,m})=>`<div class="row">${shape(m.slot,"g"+m.tier,m.dots)}<div class="t"><b>${esc(c.name)} ${badge(m)}</b><small>${esc(modName(m))}</small><span class="act">${esc(m.step.text)}</span></div>${m.slot===2?"":`<div class="left"><strong>+${m.speed}</strong><small>vitesse</small></div>`}</div>`;
   const slice=all.filter(x=>x.m.step.kind==="slice").sort((a,b)=>byFav(a,b)||potential(b)-potential(a)),reroll=all.filter(x=>x.m.step.kind==="reroll").sort((a,b)=>byFav(a,b)||b.m.speed-a.m.speed),arrow=all.filter(x=>x.m.step.kind==="arrow").sort((a,b)=>b.m.tier-a.m.tier);
   if(!all.length)return `<div class="list"><div class="empty">Aucun module équipé ne mérite de matériaux pour le moment.</div></div>`;
   return `${slice.length?`<div class="list">${cut(slice).map(row).join("")}</div>${rest(slice)}`:""}
@@ -120,7 +121,7 @@ function weak(){
   if(!all.length)return `<div class="list"><div class="empty">Aucun point faible.</div></div>`;
   const line=i=>`<li>${i[1]?shape(i[1],i[0]===4?"none":""):ic("mods")}<span>${i[1]?`${M.slots[i[1]]} : `:""}${esc(i[2])}</span></li>`;
   return `<div class="list">${cut(all).map(c=>{const bad=new Map(c.issues.filter(i=>i[1]&&i[0]>1).map(i=>[i[1],i[0]])),n=c.issues.length;
-    return `<details data-rule="${esc(c.id)}"><summary><span class="t">${esc(c.name)}<small>${power(c)}, ${n} point${n>1?"s":""} faible${n>1?"s":""}</small><span class="six">${[1,2,3,4,5,6].map(s=>shape(s,bad.get(s)===4?"none":bad.has(s)?"bad":"ok")).join("")}</span></span></summary><div class="in"><ul class="issues">${c.issues.map(line).join("")}</ul><button class="btn" data-fav="${esc(c.id)}">${ic("star")}${fav(c.id)?"Retirer des favoris":"Ajouter aux favoris"}</button></div></details>`}).join("")}</div>${rest(all)}`}
+    return `<details data-rule="${esc(c.id)}"><summary><span class="t">${esc(c.name)}<small>${power(c)}, ${c.score===null?"":`note ${c.score}, `}${n} point${n>1?"s":""} faible${n>1?"s":""}</small><span class="six">${[1,2,3,4,5,6].map(s=>shape(s,bad.get(s)===4?"none":bad.has(s)?"bad":"ok")).join("")}</span></span></summary><div class="in"><ul class="issues">${c.issues.map(line).join("")}</ul><button class="btn" data-fav="${esc(c.id)}">${ic("star")}${fav(c.id)?"Retirer des favoris":"Ajouter aux favoris"}</button></div></details>`}).join("")}</div>${rest(all)}`}
 const PRIMARIES={4:[16,53,48,49,55,56],5:[55,56],6:[48,49,55,56,17,18]};
 function judge(){
   const p=pick,v=p.speed===""?null:+p.speed,next=M.colors[p.tier];
