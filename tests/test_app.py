@@ -356,15 +356,30 @@ class Echanges(unittest.TestCase):
         self.assertEqual((s["combos"], s["primary"][2], s["speed"]), ([([4], 100)], [(5, 100)], 100))
         poor = [raw(f"{k}5{x}", speed=0 if x == 2 else 15, primary={2: 5, 4: 16, 5: 55, 6: 48}.get(x, 49)) for x, k in enumerate((1, 1, 3, 3, 7, 7), 1)]
         far = w.advise(self.roster(unit(poor, "HEROS")), ["HEROS"], meta, [])["kyber"]["HEROS"]["want"]
-        self.assertEqual(far, {"set": 4, "speed": None})  # aucun module Vitesse disponible
+        self.assertEqual(far, {"set": 4, "possible": False})  # aucun module Vitesse disponible
         near = w.advise(self.roster(unit(poor, "HEROS"), unit(self.full(8), "PETIT", gear=8)), ["HEROS"], meta, [])["kyber"]["HEROS"]
-        self.assertTrue("want" not in near or near["want"]["speed"] < 0)
+        self.assertTrue("want" not in near or sum(near["want"]["diff"].values()) <= 1)
         self.assertNotIn("want", w.advise(self.roster(unit(self.full(10), "HEROS")), ["HEROS"], meta, [])["kyber"]["HEROS"])
 
     def test_reglage_ensembles(self):
         server.state = {**server.defaults(), "fullSets": True}  # ancien réglage, coché d'office : ignoré
         self.assertFalse(server.view()["fullSets"])
         server.act("/api/sets", {"on": True}); self.assertTrue(server.view()["fullSets"])
+
+    def test_a_trouver(self):
+        extra = [(48, 1, 1), (55, 1, 1), (17, 1, 1)]
+        mine = [raw(f"45{s}", tier=5, speed=0 if s == 2 else 20, primary={2: 5, 4: 16, 5: 55, 6: 48}.get(s, 49)) for s in (1, 2, 3, 4, 6)] + [raw("455", tier=5, speed=9, primary=55, extra=[(48, 2, 1), (56, 4, 1), (17, 4, 1)])]
+        weak = raw("155", tier=2, speed=7, primary=55, extra=extra); bad = raw("155", tier=2, speed=3, primary=55, extra=extra)
+        go = lambda *mods: w.advise(self.roster(unit(mine, "HEROS"), *(unit([x], f"R{k}", gear=8) for k, x in enumerate(mods))), ["HEROS"], {}, [])["hunt"]
+        found = go(weak, bad)
+        self.assertEqual([(h["id"], h["slot"], h["speed"]) for h in found], [("HEROS", 5, 9)])
+        self.assertEqual((found[0]["try"]["from"], found[0]["try"]["odds"], found[0]["try"]["text"]), ("R0", 4, "Améliorer en bleu"))
+        self.assertNotIn("try", go(bad)[0])  # trop lent pour valoir des matériaux
+        self.assertEqual(w.advise(self.roster(unit(self.full(20), "HEROS")), ["HEROS"], {}, [])["hunt"], [])
+        strike = self.full(20); strike[1] = raw("452", primary=48); meta = {}
+        self.assertEqual([h["slot"] for h in w.advise(self.roster(unit(strike, "HEROS")), ["HEROS"], {}, [])["hunt"]], [2])
+        for _ in range(10): w.tally(meta, [unit(strike, "HEROS")])
+        self.assertEqual(w.advise(self.roster(unit(strike, "HEROS")), ["HEROS"], meta, [])["hunt"], [])  # flèche à attaque préférée
 
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]

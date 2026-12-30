@@ -134,6 +134,15 @@ def next_step(mod, gear):
     return {"kind": kind, "text": text, "odds": sum(r < MAX_ROLLS for r in rolls.values()) if len(rolls) == 4 else 0}
 
 
+def poor(slot, mod):
+    """Emplacement vide, ou module à changer dès qu'un meilleur existe."""
+    if not mod or mod["dots"] < 5:
+        return True
+    if slot == ARROW:
+        return mod["primary"] not in (SPEED, DODGE)
+    return mod["level"] >= 12 and verdict(5 if mod["dots"] == 6 else mod["tier"], speed_of(mod)) == "sell"
+
+
 def problems(char):
     """Points faibles d'un personnage : [poids, emplacement ou 0, texte]."""
     found, by_slot = [], {m["slot"]: m for m in char["mods"]}

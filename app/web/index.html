@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=19">
+<link rel="stylesheet" href="assets/style.css?v=21">
 </head>
 <body>
 <div class="wrap">
@@ -104,13 +104,13 @@ const waiting='<div class="empty" id="wait" role="status">Calcul des conseils…
 // Ce qu'il faut guetter dans les magasins et les défis quand la réserve n'a rien de mieux.
 function lookFor(id,slot,speed){
   const l=(X.kyber[id]?.primary[slot]||[]).slice(0,2).map(([q])=>(M.stats[q]||"").toLowerCase()).filter(Boolean);
-  return `À chercher : ${M.slots[slot].toLowerCase()}${slot===2?" à vitesse":`${PRIMARIES[slot]&&l.length?` (${l.join(" ou ")})`:""}, plus de ${Math.max(speed,9)} de vitesse`}.`}
+  return `À chercher : ${M.slots[slot].toLowerCase()}${slot===2?` (${l[0]||"vitesse"})`:`${PRIMARIES[slot]&&l.length?` (${l.join(" ou ")})`:""}, plus de ${Math.max(speed,9)} de vitesse`}.`}
 // La liste d'un personnage commencé ne bouge plus tant qu'elle n'est pas finie.
 let going=null;const planOf=id=>going?.id===id?going:X.swaps.find(s=>s.id===id),worn=(id,v)=>charOf(id).mods.some(m=>m.id&&m.id===v.mod.id);
 function advice(id){
   const c=charOf(id),s=planOf(id),given=new Map(X.swaps.flatMap(o=>o.moves.filter(v=>v.from===id).map(v=>[v.slot,o.id])));
   return[1,2,3,4,5,6].map(slot=>{
-    const mod=c.mods.find(m=>m.slot===slot),move=s?.moves.find(v=>v.slot===slot),bad=c.issues.find(i=>i[1]===slot);
+    const mod=c.mods.find(m=>m.slot===slot),move=s?.moves.find(v=>v.slot===slot),suits=slot===2&&mod?.dots>4&&X.kyber[id]?.primary[2]?.some(([q,p])=>q===mod.primary&&p>=25),bad=suits?null:c.issues.find(i=>i[1]===slot);
     if(move&&!worn(id,move))return{slot,kind:"swap",mod:move.mod,old:move.old,move,step:move.step,s};
     if(move)return{slot,kind:"done",mod,step:mod.step};
     if(given.has(slot))return{slot,kind:"bad",mod:null,text:`Module cédé à ${nameOf(given.get(slot))} : emplacement à remplir`};
@@ -137,12 +137,14 @@ function team(){
     return a||b?`${a?`<span class="do">${many(a,"échange")}</span>`:""}${b?`<span>${many(b,"amélioration")}</span>`:""}`:c?`<span>${many(c,"module")} à trouver</span>`:`<span class="fine">${ic("check")}Au point</span>`};
   return `<p class="sum"><b>${n("swap")}</b> ${n("swap")>1?"échanges":"échange"} et <b>${n("up")}</b> ${n("up")>1?"améliorations possibles":"amélioration possible"}${X.swaps.some(s=>s.speed>0)?`, <b class="tot">+${num(X.swaps.reduce((t,s)=>t+Math.max(0,s.speed),0))}</b> de vitesse au total`:""}</p>${note?`<p class="hint">${note}</p>`:""}
   <div class="crew">${list.map((id,i)=>`<button class="card" data-sheet="${esc(id)}"><span class="rk">${i+1}</span>${face(id)}<b>${esc(nameOf(id))}</b><small>${say(all.get(id))}</small></button>`).join("")}</div>`}
-// Pourquoi leur ensemble préféré n'est pas proposé. Un ensemble Vitesse rend environ 15 de vitesse.
-function reason(q){
-  const n=M.sets[q.set];if(q.speed===null)return `Leur ensemble préféré, ${n}, n'est pas possible : il ne reste pas assez de modules de cet ensemble.`;
-  const net=q.speed+(q.set===4?15:0),lead=`Leur ensemble préféré, ${n}, est possible avec les modules restants`;
-  if(net<0)return `${lead}, mais il ferait perdre ${-net} de vitesse${q.set===4?", bonus d'ensemble compris":""}.`;
-  return `${lead}${net?` et donnerait ${q.set===4?"environ ":""}${net} de vitesse en plus`:""}, mais avec des stats principales ou secondaires moins adaptées à ce personnage.`}
+// Pourquoi leur ensemble préféré n'est pas proposé : le détail du calcul, et la combinaison écartée.
+function reason(q,id){
+  const n=M.sets[q.set];if(!q.possible)return `<p class="why">Leur ensemble préféré, ${n}, n'est pas possible : il ne reste pas assez de modules de cet ensemble.</p>`;
+  const d=q.diff,sum=Object.values(d).reduce((a,b)=>a+b,0),names={speed:"Vitesse, flèche et ensemble compris",main:"Stats principales",rest:"Autres stats secondaires",sets:"Autres ensembles",move:"Modules à déplacer"};
+  return `<details class="why" data-rule="why"><summary><span class="t">Et avec l'ensemble ${n} ?<small>${d.speed?`${plus(d.speed)} de vitesse`:"Même vitesse"}, ${d.speed>0&&sum<=0?"mais ":""}${sum?`${plus(sum)} au total`:"égalité au total"}. Touchez pour le détail.</small></span></summary>
+  <ul class="sums">${Object.entries(names).filter(([k])=>d[k]).map(([k,l])=>`<li><span>${l}</span><strong class="${d[k]>0?"up":""}">${plus(d[k])}</strong></li>`).join("")}<li class="all"><span>Total, en équivalent vitesse</span><strong>${plus(sum)||0}</strong></li></ul>
+  <p class="hint">La combinaison écartée :</p><ul class="alt">${q.mods.map(x=>`<li>${shape(x.mod.slot,"g"+x.mod.tier,x.mod.dots)}<span>${M.slots[x.mod.slot]} ${x.from===id?"actuel"+(x.mod.slot===2||x.mod.slot===6?"le":""):x.from?`de ${esc(nameOf(x.from))}`:"dans votre inventaire"}<small>${esc(brief(x.mod))}</small></span>${badge(x.mod)}</li>`).join("")}</ul>
+  <p class="hint">Si la vitesse compte plus que le reste pour lui, réglez son objectif sur Vitesse.</p></details>`}
 // Comparaison avec les meilleurs joueurs Kyber : ce que vous portez aujourd'hui, et après les échanges conseillés.
 function kyber(id,plan){
   const k=X.kyber[id],c=charOf(id);if(!k)return X.usage.at?`<p class="hint">Trop peu d'exemples de ce personnage chez les meilleurs joueurs pour comparer.</p>`:"";
@@ -153,7 +155,7 @@ function kyber(id,plan){
   const prim=s=>{const x=now.find(m=>m.slot===s)?.primary,y=next.find(m=>m.slot===s)?.primary,l=k.primary[s]||[];return `<section><h3>${shape(s)}${M.slots[s]}</h3><ul class="bars">${l.map(([q,p])=>bar(M.stats[q]||"Autre",p,q===x,q===y)).join("")}${x&&!l.some(q=>q[0]===x)?bar(M.stats[x]||"Autre",0,true):""}</ul></section>`};
   const v=fast(now),w=fast(next),top=Math.max(v,w,k.speed,1),line=(l,n,cls)=>`<li class="${cls}"><span>${l}</span><strong>${n}</strong><i style="width:${100*n/top}%"></i></li>`,q=k.want;
   return `<div class="ky"><div class="hrow gap"><h2>Meilleurs joueurs Kyber</h2><span class="hint">${k.n} exemples, lus ${when(X.usage.at)}</span></div>
-  ${q?`<p class="why">${reason(q)}</p>`:""}
+  ${q?reason(q,id):""}
   <div class="kgrid"><section><h3>Vitesse des modules</h3><ul class="bars">${line("Vous",v,"is")}${w!==v?line("Après échanges",w,"nx"):""}${line("Eux, en moyenne",k.speed,"")}</ul><p class="hint">Stats secondaires, sans la flèche ni l'ensemble.</p></section>
   <section><h3>Ensembles</h3><ul class="bars">${sets.map(([l,p])=>bar(name(l),p,has(a,l),has(b,l))).join("")}${sets.some(([l])=>has(a,l))?"":`<li class="is"><span>${esc(name(a))}<em class="you">vous</em></span><strong>rare</strong></li>`}</ul></section>
   ${[2,4,5,6].map(prim).join("")}</div>
@@ -180,7 +182,12 @@ function spend(){
   const row=a=>{const at=a.move?a.move.from:a.id,m=a.mod;return `<button class="row" data-sheet="${esc(a.id)}">${face(at,false)}${shape(a.slot,"g"+m.tier,m.dots)}<div class="t"><b>${M.slots[a.slot]} ${tint(m)}${m.dots===6?" Type VI":""} ${at?`de ${esc(nameOf(at))}`:"dans votre inventaire"} ${badge(m)}</b><small>${esc(brief(m))}</small><span class="act">${esc(a.step.text)}</span>${a.step.odds?`<small>${a.step.odds>1?`1 chance sur ${a.step.odds}`:"Certitude"} d'ajouter 3 à 6 de vitesse</small>`:""}${a.move?`<small>Ira ensuite sur ${esc(nameOf(a.id))}</small>`:""}</div>${a.slot===2?"":`<div class="left"><strong>+${m.speed}</strong><small>vitesse</small></div>`}</button>`};
   const slice=of("slice").sort((a,b)=>potential(b)-potential(a)),reroll=of("reroll").sort((a,b)=>b.mod.speed-a.mod.speed),arrow=of("arrow").sort((a,b)=>b.mod.tier-a.mod.tier),level=of("level"),spare=of("extra").sort((a,b)=>b.mod.grade.score-a.mod.grade.score);
   const part=(t,l,h="")=>l.length?`<section><div class="hrow"><h2>${t}</h2></div>${h?`<p class="hint">${h}</p>`:""}<div class="list">${cut(l).map(row).join("")}</div>${rest(l)}</section>`:"";
-  return all.length?part("À améliorer en premier",slice)+part("À calibrer",reroll,"Arrêtez-vous après 2 ou 3 essais.")+part("Flèches",arrow)+part("À monter au niveau 15",level)+part("S'il vous reste des matériaux",spare,"La vitesse de ces modules est déjà au maximum, 5 tirages sur 5 : seules leurs autres stats progresseront."):`<div class="list"><div class="empty">Aucun module de votre équipe ne mérite de matériaux pour le moment.</div></div>`}
+  // Emplacements faibles : ce qu'il faut chercher, et le module de la réserve qui pourrait convenir.
+  const SLOTS={1:"carré",2:"flèche",3:"losange",4:"triangle",5:"cercle",6:"croix"},hunt=X.hunt.filter(h=>charOf(h.id)),count={};for(const h of hunt)count[h.slot]=(count[h.slot]||0)+1;
+  const top=Object.entries(count).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([k,n])=>`${SLOTS[k]}${n>1&&k!=="6"?"s":""} (${n})`).join(", ");
+  const look=h=>{const t=h.try;return `<div class="row">${face(h.id,false)}${shape(h.slot,h.speed===null?"none":"g1")}<div class="t"><b>${M.slots[h.slot]} pour ${esc(nameOf(h.id))}</b><small>${h.speed===null?"Emplacement vide":h.slot===2?`Stat principale actuelle : ${esc((M.stats[h.primary]||"").toLowerCase())}`:`Vitesse actuelle ${h.speed}`}. ${esc(lookFor(h.id,h.slot,h.speed||0))}</small>${t?`<span class="act">À tenter : ${M.slots[h.slot].toLowerCase()} ${tint(t.mod)} ${t.from?`de ${esc(nameOf(t.from))}`:"dans votre inventaire"}, vitesse ${t.mod.speed} ${badge(t.mod)}</span><small>${esc(t.text)}${t.odds?` : ${t.odds>1?`1 chance sur ${t.odds}`:"certitude"} d'ajouter 3 à 6 de vitesse`:""}</small>`:""}</div></div>`};
+  const find=hunt.length?`<section id="hunt"><div class="hrow"><h2>À trouver</h2></div><p class="hint">Il vous manque surtout : ${top}. Le personnage le plus important est en premier.</p><div class="list">${cut(hunt).map(look).join("")}</div>${rest(hunt)}</section>`:"";
+  return all.length||find?part("À améliorer en premier",slice)+find+part("À calibrer",reroll,"Arrêtez-vous après 2 ou 3 essais.")+part("Flèches",arrow)+part("À monter au niveau 15",level)+part("S'il vous reste des matériaux",spare,"La vitesse de ces modules est déjà au maximum, 5 tirages sur 5 : seules leurs autres stats progresseront."):`<div class="list"><div class="empty">Aucun module de votre équipe ne mérite de matériaux pour le moment.</div></div>`}
 const PRIMARIES={4:[16,53,48,49,55,56],5:[55,56],6:[48,49,55,56,17,18]};
 function judge(){
   const p=pick,v=p.speed===""?null:+p.speed,next=M.colors[p.tier];

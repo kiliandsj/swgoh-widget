@@ -4,12 +4,14 @@ import mods as m
 # Légendes galactiques connues, complétées par la catégorie lue dans les données du jeu.
 LEGENDS = {"GLREY", "SUPREMELEADERKYLOREN", "GRANDMASTERLUKE", "SITHPALPATINE", "JEDIMASTERKENOBI", "LORDVADER", "JABBATHEHUTT", "GLLEIA", "GLAHSOKATANO", "GLHONDO"}
 ENOUGH = 10       # exemples nécessaires pour croire l'usage d'un personnage
-PRIMARY = 15      # une stat principale idéale vaut 15 de vitesse
+PRIMARY = 15      # une stat principale idéale vaut 15 de vitesse...
+PRIMARY_FAST = 8  # ... mais 8 pour un personnage que les meilleurs joueurs rendent très rapide : chez lui la vitesse passe avant
+FAST = (80, 130)  # vitesse donnée par les modules : début et fin du passage de l'une à l'autre
 ARROW = 30         # une flèche à vitesse en donne 30 : aucun bonus d'ensemble ne le compense
 EXTRA = 1 / 2.1     # valeur en vitesse d'un point de note : 1 de vitesse en vaut 2,1
 WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
-KEEP_FAV = 1.9    # avance de plus s'il faut le prendre à un autre favori
+KEEP_FAV = 0.2    # à valeur égale, un module de la réserve passe avant celui d'un autre favori
 SIX = 2             # une stat principale de Type VI est plus forte : +2 de vitesse pour une flèche
 PASSES = 12  # tours de calcul au maximum ; quelques-uns suffisent
 SIZES = {kind: size for kind, (_, size) in m.SETS.items()}
@@ -49,7 +51,9 @@ def profile(ident, meta):
     t = meta.get(ident)
     if not t or t["n"] < ENOUGH:
         return None
-    return {"n": t["n"], "speed": round(t["speed"] / t["n"]), "primary": {int(s): shares(c) for s, c in t["primary"].items()},
+    low, high = FAST
+    fast = min(1, max(0, (demand(ident, meta) - low) / (high - low)))
+    return {"n": t["n"], "main": PRIMARY + (PRIMARY_FAST - PRIMARY) * fast, "speed": round(t["speed"] / t["n"]), "primary": {int(s): shares(c) for s, c in t["primary"].items()},
             "sets": shares(t["sets"]), "rolls": shares(t["rolls"])}
 
 
@@ -79,7 +83,7 @@ def aim(use, goal):
     if goal not in GOALS:
         return use
     wish, base = GOALS[goal], use["primary"] if use else {}
-    return {"n": use["n"] if use else 0, "goal": goal, "rolls": wish["rolls"], "sets": wish["sets"], "primary": {**base, m.ARROW: {m.SPEED: 1}, **wish["primary"]}}
+    return {"n": use["n"] if use else 0, "main": PRIMARY_FAST if goal == "speed" else PRIMARY, "goal": goal, "rolls": wish["rolls"], "sets": wish["sets"], "primary": {**base, m.ARROW: {m.SPEED: 1}, **wish["primary"]}}
 
 
 # ---------- Note ----------
@@ -94,7 +98,7 @@ def note(mod, use, current):
     total = m.speed_of(mod) + EXTRA * extra
     total += SIX * (mod["dots"] == 6)
     if use:
-        total += (ARROW if mod["slot"] == m.ARROW else PRIMARY) * use["primary"].get(mod["slot"], {}).get(mod["primary"], 0)
+        total += (ARROW if mod["slot"] == m.ARROW else use["main"]) * use["primary"].get(mod["slot"], {}).get(mod["primary"], 0)
     elif mod["slot"] == m.ARROW:
         total += ARROW * (mod["primary"] == m.SPEED)
     elif mod["slot"] not in (1, 3) and (current is None or mod["primary"] == current["primary"]):
@@ -150,6 +154,39 @@ def best_six(char, pool, worth, use, mine, later, full, must=0):
     # full : le plus possible de modules dans un ensemble complet (les six en général), quel que soit l'ensemble.
     most = max((in_sets(c) for c in states), default=0) if full else 0
     return set(max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if in_sets(counts) >= most), default=(0, ()))[1])
+
+
+HIT = 4.5  # vitesse moyenne d'un tirage, entre 3 et 6
+
+
+def hunt(ranked, held, mods, uses):
+    """Emplacements faibles une fois les échanges faits, et module de la réserve à tenter d'améliorer pour les remplir."""
+    spare, out = set(mods) - set().union(*held.values()), []
+    for char in ranked:
+        use, now = uses[char["id"]], {k[1]: mods[k] for k in held[char["id"]]}
+        for slot in m.SLOTS:
+            old = now.get(slot)
+            suits = old and old["dots"] >= 5 and slot == m.ARROW and use and use["primary"].get(slot, {}).get(old["primary"], 0) >= 0.3
+            if suits or not m.poor(slot, old):  # certains personnages préfèrent une flèche à attaque
+                continue
+            level, found = m.speed_of(old) if old and old["dots"] >= 5 else 0, []
+            for key in spare:
+                mod = mods[key]
+                if key[1] != slot or slot == m.ARROW or mod["dots"] != 5 or mod["tier"] == 5 or m.poor(slot, mod):
+                    continue
+                step, wanted = m.next_step({**mod, "dots": 5}, char["gear"]), use["primary"].get(slot, {}) if use else {}
+                rolls = {stat: r for stat, _, r in mod["stats"]}
+                if step and step["kind"] == "extra" or m.speed_of(mod) + HIT < level + 2 or slot in (4, 5, 6) and wanted and wanted.get(mod["primary"], 0) < 0.3:
+                    continue
+                found.append((m.speed_of(mod), -mod["tier"], key, sum(r < m.MAX_ROLLS for r in rolls.values()) if len(rolls) == 4 else 0))
+            item = {"id": char["id"], "slot": slot, "speed": level if old else None, "primary": old and old["primary"]}
+            if found:
+                _, _, key, odds = max(found)
+                spare.discard(key)
+                item["try"] = {"from": key[0], "mod": {**mods[key], "speed": m.speed_of(mods[key]), "grade": m.grade(mods[key])}, "odds": odds,
+                               "text": ("Monter au niveau 15, puis améliorer en " if mods[key]["level"] < 15 else "Améliorer en ") + m.COLORS[mods[key]["tier"]]}
+            out.append(item)
+    return out
 
 
 def place(roster, favorites, meta, legends, mod, goals={}):
@@ -239,12 +276,28 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
         if left == released:
             break
         released = left
-    speed = lambda keys: sum(m.speed_of(mods[k]) for k in keys)
     kyber = {c["id"]: summary(c["id"], meta) for c in ranked}
+
+    def weigh(char, keys, mine, later):
+        """Détail d'une combinaison, en points de vitesse : vitesse réelle, stats principales, autres stats, autres ensembles, module à déplacer."""
+        use, chosen = uses[char["id"]], [mods[k] for k in keys]
+        fast = sum(m.speed_of(x) + (30 + SIX * (x["dots"] == 6)) * (x["slot"] == m.ARROW and x["primary"] == m.SPEED) for x in chosen)
+        sets, bonus = count_sets(chosen), WORTH[4] * (count_sets(chosen)[3] >= 4)
+        main = sum(use["main"] * use["primary"].get(x["slot"], {}).get(x["primary"], 0) for x in chosen if x["slot"] != m.ARROW)
+        value = sum(worth(char, k) for k in keys)
+        return {"speed": fast + bonus, "main": main, "rest": value - fast - main, "sets": set_value(sets, use) - bonus,
+                "move": sum(KEEP + KEEP_FAV if k in mine else 0 if k in later else KEEP_FAV for k in keys)}
+
     for ident, (top, pool, mine, later) in wants.items():  # pourquoi l'ensemble préféré des meilleurs joueurs n'est pas proposé
         if kyber[ident]:
-            other = best_six(chars[ident], pool, lambda k, c=chars[ident]: worth(c, k), uses[ident], mine, later, full, top)
-            kyber[ident]["want"] = {"set": top, "speed": speed(other) - speed(held[ident]) if other else None}
+            char = chars[ident]
+            other = best_six(char, pool, lambda k, c=char: worth(c, k), uses[ident], mine, later, full, top)
+            want = {"set": top, "possible": bool(other)}
+            if other:
+                a, b = weigh(char, held[ident], mine, later), weigh(char, other, mine, later)
+                want["diff"] = {k: round(b[k] - a[k]) for k in a}
+                want["mods"] = [{"from": k[0], "mod": {**mods[k], "speed": m.speed_of(mods[k]), "grade": m.grade(mods[k])}} for k in sorted(other, key=lambda k: k[1])]
+            kyber[ident]["want"] = want
     out = []
     for rank, char in enumerate(ranked):
         use, now, chosen = uses[char["id"]], {x["slot"]: x for x in char["mods"]}, held.get(char["id"], start[char["id"]])
@@ -261,4 +314,4 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
             out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: (-x["gain"], x["slot"])),
                         "gain": round(sum(x["gain"] for x in moves) + extra, 1), "speed": sum(x["mod"]["speed"] - (x["old"]["speed"] if x["old"] else 0) for x in moves),
                         "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": kyber[char["id"]]})
-    return {"swaps": out, "kyber": kyber, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}
+    return {"swaps": out, "hunt": hunt(ranked, held, mods, uses) if ranked else [], "kyber": kyber, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}

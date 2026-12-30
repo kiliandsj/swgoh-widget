@@ -147,6 +147,8 @@ dialog[open]:has(.picks){width:min(900px,calc(100vw - 24px))}.find{display:flex;
 .bars i{grid-column:1/-1;height:5px;border-radius:3px;background:var(--guild);opacity:.75;min-width:2px}.bars .is{color:var(--ink)}.bars .is i{background:var(--me);opacity:1}.bars .nx i{background:#5fd08a}
 .bars em{font-style:normal;font-size:13px;font-weight:600;margin-left:7px;padding:1px 6px;border-radius:4px}.you{background:var(--me);color:var(--dark)}.plan{background:#5fd08a;color:var(--dark)}
 .why{border-left:4px solid var(--me);padding:9px 14px;background:var(--panel);border-radius:6px;margin:0 0 12px}
+details.why{border-top:0;padding:4px 14px}.why summary{padding-inline:0}.why summary small{color:var(--soft);font-size:15px}.sums,.alt{list-style:none;margin:6px 0 12px;padding:0;display:grid;gap:7px}.sums li{display:flex;justify-content:space-between;gap:12px;color:var(--soft)}.sums .all{border-top:1px solid var(--line);padding-top:7px;color:var(--ink);font-weight:600}.sums .up{color:#5fd08a}
+.alt li{display:flex;align-items:center;gap:10px}.alt li>span:nth-child(2){flex:1;min-width:0}.alt .mod{width:28px;height:28px}.alt small{display:block;color:var(--soft)}
 /* Frise */
 .tl{display:grid;grid-template-columns:172px 1fr;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .names>div{padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;line-height:1.1;border-top:1px solid var(--line)}
