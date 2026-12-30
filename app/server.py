@@ -115,7 +115,7 @@ def read_events(cache):
         for run in e["instance"]:
             start, end = seconds(run.get("startTime")), seconds(run.get("endTime"))
             if end > max(start, now - s.DAY):
-                name = names.get(e.get("nameKey", "")) or e.get("nameKey") or e["id"]
+                name = names.get(e.get("nameKey", "")) or s.readable(e.get("nameKey") or e["id"])
                 events.append({"id": e["id"], "type": e.get("type"), "name": name, "start": start, "end": end})
     return events, names, version
 

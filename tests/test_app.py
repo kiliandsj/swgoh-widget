@@ -101,6 +101,17 @@ class Horaires(unittest.TestCase):
         late = {**event, "start": start - 3600, "end": end - 3600}
         self.assertEqual([i["end"] - i["start"] for i in s.marquee_items(late, 1200, TZ)][:2], [3600, s.DAY])
 
+    def test_grande_arene_de_la_capture(self):
+        now, start = at(2026, 12, 30, 10, 7), at(2026, 12, 29, 23)
+        for event in ({"id": "CHAMPIONSHIPS_GRAND_ARENA_GA2_EVENT_SEASON_87", "type": "10"}, {"id": "X", "type": 3}):
+            event = {**event, "name": "SEASON_87_EVENT_NAME" if event["type"] == "10" else s.readable("SEASON_87_EVENT_NAME"), "start": start, "end": start + 22 * s.DAY}
+            items = day(now, start + 30 * s.DAY, cache={"events": [event]})
+            found = [i for i in items if i["cat"] == "gac"]
+            self.assertEqual([i for i in items if i["cat"] == "events"], [])
+            self.assertEqual(len(found), 21)  # trois semaines de sept étapes
+            self.assertEqual((found[0]["title"], found[0]["end"], found[1]["title"]), ("Grande Arène : inscription", at(2026, 12, 30, 23), "Grande Arène : défense, manche 1"))
+            self.assertEqual(found[-1]["end"], start + 21 * s.DAY)
+
     def test_nettoyage_des_noms(self):
         self.assertEqual(s.clean("LE MANDALORIEN\\n[c][FFC891]Voyage[-][/c]"), "LE MANDALORIEN · Voyage")
 

@@ -110,12 +110,17 @@ def gac_items(start, end):
     phases = [("gacjoin", "inscription")]
     for n in range(3):
         phases += [(f"gacdef{n}", f"défense, manche {n + 1}"), (f"gacatt{n}", f"attaque, manche {n + 1}")]
-    # Le profil donne une fin de saison à 27 jours, mais quatre semaines complètes en font 28 :
-    # on garde la dernière attaque plutôt que de risquer de la manquer.
-    weeks = -(-(end - start) // (7 * DAY))
+    # La durée annoncée déborde d'un jour ou deux des semaines jouées (22 jours pour trois semaines).
+    weeks = max(1, round((end - start) / (7 * DAY)))
     for day, begin in enumerate(range(start, start + weeks * 7 * DAY, DAY)):
         ident, name = phases[day % 7]
         yield item(ident, "gac", "Grande Arène : " + name, begin, begin + DAY, note="Phases calculées")
+
+
+def readable(key):
+    """Clé du jeu sans traduction : au moins lisible."""
+    words = re.sub(r"_?(EVENT_)?NAME$", "", key).replace("_", " ").strip()
+    return words.capitalize() if words else key
 
 
 def is_challenge(event):
@@ -126,6 +131,12 @@ def is_challenge(event):
     return ident.startswith("challenge_") or ("ship" in ident and "challenge" in ident) or name.startswith("défi ") \
         or name == "chasseur de primes" \
         or ("vaisseau" in name and name.startswith(("matériaux ", "droïdes ", "amélioration")))
+
+
+def is_grand_arena(event):
+    """Le type arrive en nombre ou en texte selon les versions, et le nom n'est pas toujours traduit."""
+    ident, name = event["id"].upper(), event["name"].upper()
+    return str(event["type"]) == str(GAC) or "GRAND_ARENA" in ident or "CHAMPIONSHIP" in ident or bool(re.fullmatch(r"SEASON[ _]\d+([ _]EVENT[ _]NAME)?", name))
 
 
 def is_ongoing(event):
@@ -149,7 +160,7 @@ def event_items(events, reset, tz):
     for event in events:
         if is_challenge(event):
             challenges.setdefault(event["end"], []).append(event)
-        elif event["type"] == GAC and event["end"] < PERMANENT:
+        elif is_grand_arena(event) and event["end"] < PERMANENT:
             yield from gac_items(event["start"], event["end"])
         elif "marquee" in event["id"].lower() and event["end"] < PERMANENT:
             yield from marquee_items(event, reset, tz)
