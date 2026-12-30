@@ -31,7 +31,7 @@ def amount(stat):
 def read_mod(raw):
     kind, primary = raw["definitionId"], raw["primaryStat"]["stat"]
     return {"id": raw.get("id") or "", "set": int(kind[0]), "dots": int(kind[1]), "slot": int(kind[2]), "tier": raw["tier"], "level": raw["level"],
-            "tries": raw.get("rerolledCount") or 0, "cost": int((raw.get("removeCost") or {}).get("quantity") or 0), "primary": primary["unitStatId"],
+            "tries": raw.get("rerolledCount") or 0, "cost": int((raw.get("removeCost") or {}).get("quantity") or 0), "primary": primary["unitStatId"], "main": amount(primary), "locked": bool(raw.get("locked")),
             "stats": [[s["stat"]["unitStatId"], amount(s["stat"]), s.get("statRolls") or 1] for s in raw.get("secondaryStat") or []]}
 
 
