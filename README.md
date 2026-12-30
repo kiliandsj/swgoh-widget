@@ -66,7 +66,7 @@ L'application n'en fournit aucune et affiche les initiales. Dans Modules, Option
 
 ### Usages des meilleurs joueurs
 
-Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Si ce classement est vide, elle prend les membres des cinq guildes les plus puissantes. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Les échanges sont calculés dans `app/swaps.py`, et ses poids en tête du fichier.
+Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Si ce classement est vide, elle prend les membres des cinq guildes les plus puissantes. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Chaque fiche compare vos modules à ces usages et dit pourquoi l'ensemble le plus utilisé n'est pas proposé. Les échanges sont calculés dans `app/swaps.py`, et ses poids en tête du fichier.
 
 ### Note des modules
 

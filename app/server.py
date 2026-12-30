@@ -342,7 +342,7 @@ def read_usage(pause=1):
             raise RuntimeError(f"seulement {read} joueurs lus")
     finally:
         progress.update(read=0, total=0)
-    fresh = {"at": int(time.time()), "players": read, "units": units}
+    fresh = {"at": int(time.time()), "players": read, "units": units, "combos": True}
     temp = USAGE.with_suffix(".tmp")
     temp.write_text(json.dumps(fresh))
     temp.replace(USAGE)
@@ -354,7 +354,7 @@ def keep_usage():
     """Une lecture par semaine, après la première lecture réussie du profil. Nouvel essai une heure après un échec."""
     while True:
         wait = 60
-        if read_now.is_set() or (state["cache"]["at"] and time.time() - usage["at"] > 7 * s.DAY):
+        if read_now.is_set() or (state["cache"]["at"] and (time.time() - usage["at"] > 7 * s.DAY or not usage.get("combos"))):
             read_now.clear()
             progress["error"] = ""
             try:

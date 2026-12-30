@@ -349,6 +349,18 @@ class Echanges(unittest.TestCase):
         self.assertGreaterEqual(after(full=True)[3], 4)  # l'ensemble a changé pour Vitesse
         self.assertEqual(w.in_sets((1, 0, 0, 5, 0, 0, 0, 0)), 4)
 
+    def test_comparaison_kyber(self):
+        meta = {}
+        for _ in range(10): w.tally(meta, [unit(self.full(20), "HEROS")])
+        s = w.summary("HEROS", meta)
+        self.assertEqual((s["combos"], s["primary"][2], s["speed"]), ([([4], 100)], [(5, 100)], 100))
+        poor = [raw(f"{k}5{x}", speed=0 if x == 2 else 15, primary={2: 5, 4: 16, 5: 55, 6: 48}.get(x, 49)) for x, k in enumerate((1, 1, 3, 3, 7, 7), 1)]
+        far = w.advise(self.roster(unit(poor, "HEROS")), ["HEROS"], meta, [])["kyber"]["HEROS"]["want"]
+        self.assertEqual(far, {"set": 4, "speed": None})  # aucun module Vitesse disponible
+        near = w.advise(self.roster(unit(poor, "HEROS"), unit(self.full(8), "PETIT", gear=8)), ["HEROS"], meta, [])["kyber"]["HEROS"]
+        self.assertTrue("want" not in near or near["want"]["speed"] < 0)
+        self.assertNotIn("want", w.advise(self.roster(unit(self.full(10), "HEROS")), ["HEROS"], meta, [])["kyber"]["HEROS"])
+
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
         r = self.roster(unit(tag(self.full(10), "a"), "UN"), unit(tag(self.full(8), "b"), "DEUX"), unit(tag(self.full(20), "c"), "PETIT", gear=8))

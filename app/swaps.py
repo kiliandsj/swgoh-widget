@@ -21,7 +21,7 @@ def tally(meta, units):
     for char in m.read_roster(units):
         if char["gear"] < m.STRONG or len(char["mods"]) != 6 or any(x["dots"] < 5 for x in char["mods"]):
             continue
-        t = meta.setdefault(char["id"], {"n": 0, "speed": 0, "primary": {}, "sets": {}, "rolls": {}})
+        t = meta.setdefault(char["id"], {"n": 0, "speed": 0, "primary": {}, "sets": {}, "combos": {}, "rolls": {}})
         t["n"] += 1
         for x in char["mods"]:
             slot = t["primary"].setdefault(str(x["slot"]), {})
@@ -31,8 +31,11 @@ def tally(meta, units):
             for stat, _, rolls in x["stats"]:
                 if stat != m.SPEED:
                     t["rolls"][str(stat)] = t["rolls"].get(str(stat), 0) + rolls
+        counts = count_sets(char["mods"])
+        combo = ",".join(str(kind) for kind, size in SIZES.items() for _ in range(counts[kind - 1] // size))
+        t["combos"][combo] = t["combos"].get(combo, 0) + 1
         for kind, size in SIZES.items():
-            if sum(x["set"] == kind for x in char["mods"]) >= size:
+            if counts[kind - 1] >= size:
                 t["sets"][str(kind)] = t["sets"].get(str(kind), 0) + 1
 
 
@@ -51,12 +54,14 @@ def profile(ident, meta):
 
 
 def summary(ident, meta):
-    """Ce qu'utilisent les meilleurs joueurs, pour l'affichage."""
+    """Ce qu'utilisent les meilleurs joueurs, en pourcentage, pour l'affichage."""
     t = meta.get(ident)
     if not t or t["n"] < ENOUGH:
         return None
-    best = lambda counts: sorted(((int(k), round(100 * v / t["n"])) for k, v in counts.items()), key=lambda x: -x[1])
-    return {"n": t["n"], "speed": round(t["speed"] / t["n"]), "sets": best(t["sets"])[:3], "primary": {int(s): best(c)[:2] for s, c in t["primary"].items()}}
+    best = lambda counts, count, key=int: sorted(((key(k), round(100 * v / t["n"])) for k, v in counts.items() if v * 100 >= t["n"]), key=lambda x: -x[1])[:count]
+    rolls = sorted(((int(k), round(v / t["n"], 1)) for k, v in t["rolls"].items()), key=lambda x: -x[1])[:4]
+    return {"n": t["n"], "speed": round(t["speed"] / t["n"]), "sets": best(t["sets"], 5), "combos": best(t.get("combos", {}), 4, lambda k: [int(x) for x in k.split(",") if x]),
+            "primary": {int(s): best(c, 4) for s, c in t["primary"].items()}, "rolls": rolls}
 
 
 # Objectif choisi par le joueur pour un personnage. Les emplacements absents gardent l'usage des meilleurs joueurs.
@@ -121,7 +126,7 @@ def fits(mod, char):
     return mod["dots"] < 6 or (char["gear"] >= m.STRONG and char["stars"] == 7)
 
 
-def best_six(char, pool, worth, use, mine, later, full):
+def best_six(char, pool, worth, use, mine, later, full, must=0):
     """Meilleure combinaison de six modules, ensembles compris (programmation dynamique sur le nombre de pièces par ensemble).
     pool : modules disponibles ; worth : leur valeur pour ce personnage ; mine : les siens ; later : ceux de favoris moins importants."""
     best = {}
@@ -140,6 +145,8 @@ def best_six(char, pool, worth, use, mine, later, full):
                 if new not in after or total + value > after[new][0]:
                     after[new] = (total + value, keys + (key,))
         states = after
+    if must:  # essai avec un ensemble imposé
+        states = {c: v for c, v in states.items() if c[must - 1] >= SIZES[must]}
     # full : le plus possible de modules dans un ensemble complet (les six en général), quel que soit l'ensemble.
     most = max((in_sets(c) for c in states), default=0) if full else 0
     return set(max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if in_sets(counts) >= most), default=(0, ()))[1])
@@ -217,18 +224,27 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
 
     released = set()  # modules que les favoris abandonnent : ils ne coûtent plus rien à prendre
     for _ in range(PASSES):
-        held, taken = {}, set()
+        held, taken, wants = {}, set(), {}
         for rank, char in enumerate(ranked):
             ident = char["id"]
             mine = start[ident] - taken
             later = set().union(*(start[c["id"]] for c in ranked[rank + 1:])) - released
             pool = {k: mods[k] for k in sorted((free | released | later | mine) - taken)}
             held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, full)
+            top = max(uses[ident]["sets"], key=uses[ident]["sets"].get, default=0) if uses[ident] else 0
+            if top and count_sets(mods[k] for k in held[ident])[top - 1] < SIZES[top]:
+                wants[ident] = (top, pool, mine, later)
             taken |= held[ident]
         left = set().union(*(start[i] - held[i] for i in held))
         if left == released:
             break
         released = left
+    speed = lambda keys: sum(m.speed_of(mods[k]) for k in keys)
+    kyber = {c["id"]: summary(c["id"], meta) for c in ranked}
+    for ident, (top, pool, mine, later) in wants.items():  # pourquoi l'ensemble préféré des meilleurs joueurs n'est pas proposé
+        if kyber[ident]:
+            other = best_six(chars[ident], pool, lambda k, c=chars[ident]: worth(c, k), uses[ident], mine, later, full, top)
+            kyber[ident]["want"] = {"set": top, "speed": speed(other) - speed(held[ident]) if other else None}
     out = []
     for rank, char in enumerate(ranked):
         use, now, chosen = uses[char["id"]], {x["slot"]: x for x in char["mods"]}, held.get(char["id"], start[char["id"]])
@@ -244,5 +260,5 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
             done = lambda counts: {k for k in SIZES if counts[k - 1] // SIZES[k]}
             out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: (-x["gain"], x["slot"])),
                         "gain": round(sum(x["gain"] for x in moves) + extra, 1), "speed": sum(x["mod"]["speed"] - (x["old"]["speed"] if x["old"] else 0) for x in moves),
-                        "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": summary(char["id"], meta)})
-    return {"swaps": out, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}
+                        "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": kyber[char["id"]]})
+    return {"swaps": out, "kyber": kyber, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}
