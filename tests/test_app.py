@@ -314,6 +314,18 @@ class Echanges(unittest.TestCase):
         finally:
             server.roster = saved
 
+    def test_echange_fait(self):
+        tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
+        r = self.roster(unit(tag(self.full(10), "a"), "UN"), unit(tag(self.full(8), "b"), "DEUX"), unit(tag(self.full(20), "c"), "PETIT", gear=8))
+        units, loose = m.swap(r, [], "UN", ["c1", "c3"])
+        ids = {c["id"]: [x["id"] for x in c["mods"]] for c in units}
+        self.assertEqual(ids["UN"], ["c1", "a2", "c3", "a4", "a5", "a6"]); self.assertEqual(ids["PETIT"], ["c2", "c4", "c5", "c6"])
+        self.assertEqual({x["id"] for x in loose}, {"a1", "a3"})
+        units, loose = m.swap(units, loose, "DEUX", ["a1"])  # l'ancien module du premier va au suivant
+        self.assertEqual({x["id"] for x in loose}, {"a3", "b1"}); self.assertEqual(units[1]["mods"][0]["id"], "a1")
+        for to, mods in (("UN", ["inconnu"]), ("PERSONNE", ["a1"])):
+            with self.assertRaises(ValueError): m.swap(units, loose, to, mods)
+
     def test_classement_conseille(self):
         use = lambda speed, arrow, sets, n=100: {"n": n, "speed": speed * n, "primary": {"2": {"5": round(arrow * n)}}, "sets": {"4": round(sets * n)}, "rolls": {}}
         meta = {"REVAN": use(110, 0.95, 0.9), "SOLDAT": use(70, 0.3, 0.1), "GLREY": use(60, 1, 0), "RARE": use(150, 1, 1, n=3)}

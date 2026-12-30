@@ -551,6 +551,10 @@ def act(path, body):
             state["goals"].pop(ident, None)
             if goal in w.GOALS:
                 state["goals"][ident] = goal
+        elif path == "/api/swapped":  # la prochaine lecture du jeu rétablit la réalité en cas d'erreur
+            roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]])
+            roster["at"] += 1  # les autres appareils rechargent leurs modules
+            save_roster()
         elif path == "/api/loose/delete":  # module vendu ; sans identifiant : tout l'inventaire retenu
             roster["loose"] = [x for x in roster["loose"] if body.get("id") and x["id"] != body["id"]]
             save_roster()

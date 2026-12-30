@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=14">
+<link rel="stylesheet" href="assets/style.css?v=15">
 </head>
 <body>
 <div class="wrap">
@@ -113,8 +113,9 @@ function why(v,s,id){const p=s.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primar
   if(p&&!S.goals[id]&&v.mod.primary!==v.old?.primary)l.push(`stat principale choisie par ${p[1]} % des meilleurs joueurs`);
   if(s.sets.includes(v.mod.set))l.push(`sert à compléter l'ensemble ${M.sets[v.mod.set]}`);
   if(!l.length&&v.old&&v.mod.speed<=v.old.speed)l.push(v.mod.set!==v.old.set&&v.mod.grade.score<=v.old.grade.score?`permet de garder l'ensemble ${M.sets[v.mod.set]} complet`:"stats secondaires plus utiles à ce personnage");
-  const first=fav(v.from)&&S.favorites.indexOf(v.from)<S.favorites.indexOf(id)?`Libre une fois ${nameOf(v.from)} équipé. `:"";
-  return first+cap(l.join(", "))}
+  return cap(l.join(", "))}
+// Module rendu libre par un personnage mieux classé : il sera dans l'inventaire quand on arrivera à cette fiche.
+const freed=(from,id)=>fav(from)&&S.favorites.indexOf(from)<S.favorites.indexOf(id);
 const LIMIT=12,cut=l=>more?l:l.slice(0,LIMIT),rest=l=>!more&&l.length>LIMIT?`<button class="btn bare" data-more>Voir les ${l.length-LIMIT} suivants</button>`:"";
 const invite=()=>`<div class="panel invite"><h2>Composez votre équipe</h2><p>Vos favoris reçoivent les meilleurs modules, dans l'ordre que vous choisissez. Tous les autres personnages servent de réserve.</p><button class="btn main" data-team>Choisir mes personnages</button></div>`;
 function readers(){const u=X.usage;return u.total?`Lecture des meilleurs joueurs : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?"":"Les usages des meilleurs joueurs ne sont pas encore lus : les conseils se font sans eux."}
@@ -131,14 +132,14 @@ function sheetView(id){
   const c=charOf(id),i=S.favorites.indexOf(id);if(!c||i<0){sheet=null;return team()}if(!X){loadSwaps();return waiting}
   const l=advice(id),s=X.swaps.find(s=>s.id===id),n=S.favorites.length,go=k=>S.favorites[(i+k+n)%n],kinds={swap:"Échanger",up:"Améliorer",bad:"À remplacer",ok:"Garder"};
   const line=a=>{const m=a.mod,o=a.old;return `<div class="row act-${a.kind}"><span class="src">${shape(a.slot,m?"g"+m.tier:"none",m?.dots)}${a.move?face(a.move.from,false):""}</span><div class="t"><span class="kd">${kinds[a.kind]}</span>
-    ${a.kind==="swap"?`<b>${M.slots[a.slot]} ${tint(m)} ${a.move.from?`de ${esc(nameOf(a.move.from))}`:"dans votre inventaire"} ${badge(m)}</b><small>${esc(brief(m))}</small><small class="old">${o?`Remplace : ${esc(brief(o))}, note ${o.grade.letter} ${Math.round(o.grade.score)}`:"Emplacement vide"}</small>${why(a.move,s,id)?`<small>${esc(why(a.move,s,id))}</small>`:""}${a.step?`<span class="act">Ensuite, ${esc(a.step.text[0].toLowerCase()+a.step.text.slice(1))}</span>`:""}${a.move.from?"":`<button class="btn bare gone" data-gone="${esc(m.id)}">Je ne l'ai plus</button>`}`
+    ${a.kind==="swap"?`<b>${M.slots[a.slot]} ${tint(m)} ${!a.move.from?"dans votre inventaire":freed(a.move.from,id)?`que quitte ${esc(nameOf(a.move.from))}`:`de ${esc(nameOf(a.move.from))}`} ${badge(m)}</b><small>${esc(brief(m))}</small><small class="old">${o?`Remplace : ${esc(brief(o))}, note ${o.grade.letter} ${Math.round(o.grade.score)}`:"Emplacement vide"}</small>${a.move.from&&freed(a.move.from,id)?`<small class="act">Faites d'abord ${esc(nameOf(a.move.from))} : le module sera ensuite dans votre inventaire.</small>`:""}${why(a.move,s,id)?`<small>${esc(why(a.move,s,id))}</small>`:""}${a.step?`<span class="act">Ensuite, ${esc(a.step.text[0].toLowerCase()+a.step.text.slice(1))}</span>`:""}${a.move.from?"":`<button class="btn bare gone" data-gone="${esc(m.id)}">Je ne l'ai plus</button>`}`
     :`<b>${M.slots[a.slot]}${m?` ${tint(m)} ${badge(m)}`:""}</b>${m?`<small>${esc(brief(m))}</small>`:""}${a.kind==="up"?`<span class="act">${esc(a.step.text)}</span>`:a.text?`<span class="act">${esc(a.text)}</span>`:""}`}</div>
-    ${a.kind==="swap"&&a.slot!==2?`<div class="left"><strong>${plus(m.speed-(o?.speed||0))||"="}</strong><small>vitesse</small></div>`:""}</div>`};
+    ${a.kind==="swap"?`<div class="left me">${a.slot===2?"":`<strong>${plus(m.speed-(o?.speed||0))||"="}</strong><small>vitesse</small>`}<button class="tick" data-swapped="${esc(m.id)}" aria-label="Échange fait : ${M.slots[a.slot]}"><span>${ic("check")}</span></button></div>`:""}</div>`};
   const facts=s?[s.sets.length?`complète ${s.sets.map(k=>M.sets[k]).join(" et ")}`:"",s.lost.length?`casse ${s.lost.map(k=>M.sets[k]).join(" et ")}`:"",s.cost?`jusqu'à ${num(s.cost)} crédits`:""].filter(Boolean).join(", "):"",sets=c.issues.filter(i=>!i[1]&&!s);
   return `<div class="sheet"><div class="hrow"><button class="btn" data-back>${ic("back")}Mon équipe</button>${n>1?`<div class="bar"><button class="btn sq" data-sheet="${esc(go(-1))}" aria-label="Précédent : ${esc(nameOf(go(-1)))}">${ic("back")}</button><button class="btn sq flip" data-sheet="${esc(go(1))}" aria-label="Suivant : ${esc(nameOf(go(1)))}">${ic("back")}</button></div>`:""}</div>
   <div class="hero"><button class="big" data-photo="${esc(id)}" aria-label="Changer la vignette de ${esc(c.name)}">${face(id)}<span class="cam">${ic("camera")}</span></button><div><h2>${esc(c.name)}</h2><p>Priorité ${i+1}, ${power(c).toLowerCase()}${c.score===null?"":`, note moyenne ${c.score}`}</p>${s?.speed>0?`<p>${gain(s)} de vitesse après échange</p>`:""}</div></div>
   <div class="field"><span>Objectif</span><div class="chips" role="radiogroup" aria-label="Objectif">${GOAL.map(([v,t])=>`<label><input type="radio" name="goal" value="${v}" ${v===(S.goals[id]||"")?"checked":""}><span>${t}</span></label>`).join("")}</div></div>
-  <div class="list">${l.map(line).join("")}</div>${sets.map(i=>`<p class="hint">${esc(i[2])}.</p>`).join("")}
+  ${s?`<p class="hint">Touchez le rond quand un échange est fait dans le jeu : les autres fiches en tiennent compte aussitôt.</p>`:""}<div class="list">${l.map(line).join("")}</div>${s?.moves.length>1?`<button class="btn done-all" data-swapped="${esc(s.moves.map(v=>v.mod.id).join())}">${ic("check")}Les ${s.moves.length} échanges sont faits</button>`:""}${sets.map(i=>`<p class="hint">${esc(i[2])}.</p>`).join("")}
   ${facts?`<p class="hint">Ces échanges : ${facts}.</p>`:""}${s?.use?`<p class="hint">Chez les meilleurs joueurs : ${s.use.sets.map(([k,p])=>`${M.sets[k]} ${p} %`).join(", ")}, ${s.use.speed} de vitesse en moyenne sur les modules.</p>`:""}</div>`}
 // Tous les modules à améliorer, le meilleur en premier. Les modules qui arrivent par échange comptent sur leur nouveau personnage.
 function spend(){
@@ -416,6 +417,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.sendpack!==undefined)sendPack(b);
   else if(d.noface){if(await send("portrait/delete",{id:d.noface},"Vignette retirée"))$("#dlg").close()}
   else if(d.nofaces!==undefined){if(b.dataset.sure){await send("portrait/delete",{},"Vignettes retirées");optionsForm()}else{b.dataset.sure=1;b.textContent="Confirmer : tout retirer"}}
+  else if(d.swapped){b.disabled=true;b.setAttribute("aria-pressed","true");try{await call("swapped",{to:sheet,mods:d.swapped.split(",")});await loadMods();toast(d.swapped.includes(",")?"Échanges notés":"Échange noté")}catch(e){toast(e.message);draw()}}
   else if(d.gone){if(await send("loose/delete",{id:d.gone},"Module retiré de la réserve"))loadSwaps()}
   else if(d.goneall!==undefined){if(b.dataset.sure){await send("loose/delete",{},"Inventaire oublié");await loadSwaps();optionsForm()}else{b.dataset.sure=1;b.textContent="Confirmer : tout oublier"}}
   else if(d.extra!==undefined){extra=true;$("#result").innerHTML=result()}

@@ -57,6 +57,19 @@ def loosened(old, new, loose):
     return [x for ident, x in known.items() if ident not in worn]
 
 
+def swap(units, loose, to, idents):
+    """Échanges faits dans le jeu, notés sans attendre la prochaine lecture : le module remplacé va dans l'inventaire."""
+    every = {x["id"]: x for x in [*loose, *(x for c in units for x in c["mods"])] if x.get("id")}
+    moved = {every[i]["slot"]: every[i] for i in idents if i in every}
+    if not moved or to not in {c["id"] for c in units}:
+        raise ValueError("Cet échange n'est plus d'actualité, touchez Actualiser")
+    after, taken = [], {x["id"] for x in moved.values()}
+    for char in units:
+        mods = [x for x in char["mods"] if x["id"] not in taken and not (char["id"] == to and x["slot"] in moved)]
+        after.append({**char, "mods": sorted([*mods, *moved.values()] if char["id"] == to else mods, key=lambda x: x["slot"])})
+    return after, loosened(units, after, loose)
+
+
 # Note approchée de celle de swgoh.gg, déduite de 78 modules notés sur le site :
 # (meilleur tirage en Type V, points pour ce tirage).
 WEIGHTS = {5: (6, 12.8), 55: (1.125, 2.6), 56: (2.25, 1.9), 48: (0.563, 1.7), 49: (1.7, 1.2), 53: (2.25, 0), 17: (2.25, 1.3),

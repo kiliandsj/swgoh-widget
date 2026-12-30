@@ -38,7 +38,7 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 ## Modules
 
-La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux. L'application retient en revanche chaque module vu équipé puis retiré (`loose`, dans `roster.json`), avec son dernier état connu : il reste dans la réserve jusqu'à ce qu'il soit remonté ou signalé comme vendu.
+La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux. L'application retient en revanche chaque module vu équipé puis retiré (`loose`, dans `roster.json`), avec son dernier état connu : il reste dans la réserve jusqu'à ce qu'il soit remonté ou signalé comme vendu. Un échange coché « fait » est noté tout de suite ; la lecture suivante du jeu fait toujours foi.
 
 - **Mon équipe** : favoris du joueur, dans l'ordre de priorité. Chaque fiche donne un seul conseil par emplacement : échanger, améliorer, à remplacer ou garder. Tous les autres personnages servent de réserve. Un ensemble actif n'est jamais cassé sans autorisation.
 - **Matériaux** : tous les modules de l'équipe à améliorer, le meilleur en premier, y compris ceux qui arrivent par échange.
