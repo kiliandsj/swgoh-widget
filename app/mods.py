@@ -50,24 +50,36 @@ def speed_of(mod):
     return next((value for stat, value, _ in mod["stats"] if stat == SPEED), 0)
 
 
-def loosened(old, new, loose):
-    """Modules vus équipés puis retirés : le jeu ne les transmet plus, on garde leur dernier état connu."""
-    worn = {x["id"] for c in new for x in c["mods"]}
-    known = {x["id"]: x for x in [*loose, *(x for c in old for x in c["mods"])] if x.get("id") and x["dots"] >= 5}
-    return [x for ident, x in known.items() if ident not in worn]
+def grown(old, new):
+    """Vrai si new est le même module qu'old, amélioré depuis : le jeu a pu lui donner un autre identifiant."""
+    if any(old[k] != new[k] for k in ("slot", "set", "primary")) or (new["dots"], new["tier"]) < (old["dots"], old["tier"]) or new["level"] < old["level"]:
+        return False
+    after = {stat: (value, rolls) for stat, value, rolls in new["stats"]}
+    return len(old["stats"]) >= 3 and all(stat in after and after[stat][0] >= value and after[stat][1] >= rolls for stat, value, rolls in old["stats"])
 
 
-def swap(units, loose, to, idents):
+def loosened(old, new, loose, at=0):
+    """Modules vus équipés puis retirés : le jeu ne les transmet plus, on garde leur dernier état connu et leur dernier porteur."""
+    worn, slots = {x["id"] for c in new for x in c["mods"]}, {}
+    for c in new:
+        for x in c["mods"]:
+            slots.setdefault((x["slot"], x["set"]), []).append(x)
+    left = [{**x, "last": {"on": c["id"], "at": at}} for c in old for x in c["mods"]]
+    known = {x["id"]: x for x in [*loose, *left] if x.get("id") and x["dots"] >= 5}
+    return [x for ident, x in known.items() if ident not in worn and not any(grown(x, y) for y in slots.get((x["slot"], x["set"]), []))]
+
+
+def swap(units, loose, to, idents, at=0):
     """Échanges faits dans le jeu, notés sans attendre la prochaine lecture : le module remplacé va dans l'inventaire."""
     every = {x["id"]: x for x in [*loose, *(x for c in units for x in c["mods"])] if x.get("id")}
-    moved = {every[i]["slot"]: every[i] for i in idents if i in every}
+    moved = {every[i]["slot"]: {k: v for k, v in every[i].items() if k != "last"} for i in idents if i in every}
     if not moved or to not in {c["id"] for c in units}:
         raise ValueError("Cet échange n'est plus d'actualité, touchez Actualiser")
     after, taken = [], {x["id"] for x in moved.values()}
     for char in units:
         mods = [x for x in char["mods"] if x["id"] not in taken and not (char["id"] == to and x["slot"] in moved)]
         after.append({**char, "mods": sorted([*mods, *moved.values()] if char["id"] == to else mods, key=lambda x: x["slot"])})
-    return after, loosened(units, after, loose)
+    return after, loosened(units, after, loose, at)
 
 
 # Note approchée de celle de swgoh.gg, déduite de 78 modules notés sur le site :

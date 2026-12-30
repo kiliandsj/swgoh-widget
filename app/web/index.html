@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=23">
+<link rel="stylesheet" href="assets/style.css?v=24">
 </head>
 <body>
 <div class="wrap">
@@ -189,9 +189,9 @@ function detail(id,l,s){
   if(!swap)return `<div class="dt"><div><small>${{up:"À améliorer",bad:"À trouver",ok:"À garder",done:"Échange fait"}[a.kind]}</small><h3>${M.slots[a.slot]}</h3></div>${m?badge(m):""}</div>${a.kind==="up"?`<p class="say">${esc(a.step.text)}</p>`:a.text?`<p class="say">${esc(a.text)}</p>`:""}${stats}${todo.length?`<button class="btn go" data-spot="${todo[0].slot}">Continuer les échanges</button>`:""}`;
   const l2=[["Remplace",o?brief(o):"un emplacement vide"],["Pourquoi",why(a.move,s,id)],["Ensuite",a.step&&a.step.kind!=="extra"?a.step.text:""]].filter(x=>x[1]);
   return `<div class="dt">${face(from,false)}<div><small>${from?"À prendre sur":"À prendre dans"}</small><h3>${from?esc(nameOf(from)):"votre inventaire"}</h3></div>${plusv?`<span class="pv ${plusv>0?"up":""}">${plus(plusv)}<small>vitesse</small></span>`:""}</div>
-  ${wait?`<p class="say warn">Équipez d'abord ${esc(nameOf(from))} : ce module sera ensuite dans votre inventaire.</p>`:""}${stats}
-  <button class="btn go" data-swapped="${esc(m.id)}">${ic("check")}C'est fait</button>
-  <details class="more" data-rule="more"><summary>Plus</summary><dl>${l2.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="bar">${todo.length>1?`<button class="btn" data-swapped="${esc(todo.map(x=>x.mod.id).join())}">Tout est fait (${todo.length})</button>`:""}${from?"":`<button class="btn" data-gone="${esc(m.id)}">Je ne l'ai plus</button>`}</div></details>`}
+  ${!from&&m.last?`<p class="say soft">Porté en dernier par ${esc(nameOf(m.last.on))}, ${when(m.last.at)}</p>`:""}${wait?`<p class="say warn">Équipez d'abord ${esc(nameOf(from))} : ce module sera ensuite dans votre inventaire.</p>`:""}${stats}
+  <div class="acts"><button class="btn go" data-swapped="${esc(m.id)}">${ic("check")}C'est fait</button>${from?"":`<button class="btn lost" data-gone="${esc(m.id)}">Introuvable</button>`}</div>
+  <details class="more" data-rule="more"><summary>Plus</summary><dl>${l2.map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl><div class="bar">${todo.length>1?`<button class="btn" data-swapped="${esc(todo.map(x=>x.mod.id).join())}">Tout est fait (${todo.length})</button>`:""}</div></details>`}
 function pickSpot(slot){
   spot={id:sheet,slot};document.querySelectorAll(".mslot").forEach(b=>b.setAttribute("aria-pressed",+b.dataset.spot===slot));document.querySelectorAll(".wires path").forEach(p=>p.classList.toggle("on",+p.dataset.w===slot));
   $("#detail").innerHTML=detail(sheet,advice(sheet),planOf(sheet))}
@@ -493,7 +493,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.noface){if(await send("portrait/delete",{id:d.noface},"Vignette retirée"))$("#dlg").close()}
   else if(d.nofaces!==undefined){if(b.dataset.sure){await send("portrait/delete",{},"Vignettes retirées");optionsForm()}else{b.dataset.sure=1;b.textContent="Confirmer : tout retirer"}}
   else if(d.swapped){b.disabled=true;const id=sheet,s=planOf(id);try{await call("swapped",{to:id,mods:d.swapped.split(",")});going=s;spot=null;await loadMods();if(going&&going.moves.every(v=>worn(going.id,v))){ended=going.id;going=null;draw()}}catch(e){going=null;toast(e.message);await loadMods()}}
-  else if(d.gone){going=null;if(await send("loose/delete",{id:d.gone},"Module retiré de la réserve"))loadSwaps()}
+  else if(d.gone){going=null;spot=null;b.disabled=true;if(await send("loose/delete",{id:d.gone},"Module oublié, voici un autre choix"))loadSwaps()}
   else if(d.goneall!==undefined){if(b.dataset.sure){await send("loose/delete",{},"Inventaire oublié");await loadSwaps();optionsForm()}else{b.dataset.sure=1;b.textContent="Confirmer : tout oublier"}}
   else if(d.extra!==undefined){extra=true;$("#result").innerHTML=result()}
   else if(d.swaps!==undefined)loadSwaps();

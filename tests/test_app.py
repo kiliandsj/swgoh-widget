@@ -381,6 +381,17 @@ class Echanges(unittest.TestCase):
         for _ in range(10): w.tally(meta, [unit(strike, "HEROS")])
         self.assertEqual(w.advise(self.roster(unit(strike, "HEROS")), ["HEROS"], meta, [])["hunt"], [])  # flèche à attaque préférée
 
+    def test_module_ameliore_pas_en_double(self):
+        extra = [(48, 1, 1), (55, 2, 1), (17, 1, 1)]
+        old = {**raw("451", tier=2, speed=12, rolls=3, extra=extra), "id": "x"}
+        up = {**raw("451", tier=3, speed=16, rolls=4, extra=extra), "id": "nouveau"}  # même module, autre identifiant
+        other = {**raw("451", tier=3, speed=9, rolls=2, extra=extra), "id": "autre"}
+        go = lambda new: m.loosened(self.roster(unit([old], "UN")), self.roster(unit([new], "UN")), [], 5)
+        self.assertEqual(go(up), [])
+        self.assertEqual([(x["id"], x["last"]) for x in go(other)], [("x", {"on": "UN", "at": 5})])
+        ghost = go(other)
+        self.assertEqual(m.loosened([], self.roster(unit([up], "UN")), ghost), [])  # les doublons déjà retenus disparaissent aussi
+
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
         r = self.roster(unit(tag(self.full(10), "a"), "UN"), unit(tag(self.full(8), "b"), "DEUX"), unit(tag(self.full(20), "c"), "PETIT", gear=8))
@@ -501,8 +512,9 @@ class Ntfy(BaseHTTPRequestHandler):
     got, fail = [], False
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        self.send_response(500 if Ntfy.fail else 200); self.end_headers()
-        if not Ntfy.fail: Ntfy.got.append(body)
+        fail = Ntfy.fail  # lu une seule fois : le test le change dès la réponse reçue
+        if not fail: Ntfy.got.append(body)
+        self.send_response(500 if fail else 200); self.end_headers()
     def log_message(self, *a): pass
 
 

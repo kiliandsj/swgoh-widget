@@ -176,7 +176,7 @@ def keep_roster(units, since=float("inf"), same=True):
             return
         if not units and roster["units"]:  # réponse vide du jeu : tous les modules passeraient pour retirés
             raise RuntimeError("profil reçu sans personnages")
-        roster = {"at": int(time.time()), "units": units, "loose": m.loosened(roster["units"], units, roster["loose"]) if same else []}
+        roster = {"at": int(time.time()), "units": units, "loose": m.loosened(roster["units"], units, roster["loose"], int(time.time())) if same else []}
         save_roster()
 
 
@@ -558,7 +558,7 @@ def act(path, body):
         elif path == "/api/sets":
             state["onlyFullSets"] = bool(body["on"])
         elif path == "/api/swapped":  # la prochaine lecture du jeu rétablit la réalité en cas d'erreur
-            roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]])
+            roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]], int(time.time()))
             roster["swapped"] = time.time()
             roster["at"] += 1  # les autres appareils rechargent leurs modules
             save_roster()
