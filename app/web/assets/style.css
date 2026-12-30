@@ -104,6 +104,7 @@ details[open] summary::after{transform:rotate(225deg);margin-top:4px}details .in
 .sort{display:grid;gap:28px}.names-list{max-height:46dvh;overflow:auto;margin:12px 0;border:1px solid var(--line);border-radius:6px}.names-list .row{min-height:52px;padding-block:4px}
 .swap{margin-top:26px}.swap .t small{display:block}.swap .left strong{white-space:nowrap}.swap .hrow{margin-bottom:2px}.swap .hint{margin:4px 0 10px}.tot{font:600 21px/1 var(--head);color:#5fd08a;white-space:nowrap}
 .gr{display:inline-block;padding:1px 7px;border-radius:4px;font:600 14px/1.4 var(--head);background:#2a3a4b;color:var(--ink);white-space:nowrap;vertical-align:1px}.gr-C{background:#5fd08a;color:#0c131c}.gr-B{background:#5eabff;color:#0c131c}.gr-A{background:#bb93ff;color:#0c131c}.gr-S,.gr-SS,.gr-SSS{background:#f5c26b;color:#0c131c}
+.star:disabled{opacity:.25}.names-list select{width:60px;flex:none;padding:8px 4px 8px 10px;background-image:none;appearance:none;-webkit-appearance:none;text-align:center;text-align-last:center;padding:8px 4px}.names-list [data-move]{width:36px;min-width:36px;padding:0}.names-list .row:has([data-rank]){gap:8px}
 /* Frise */
 .tl{display:grid;grid-template-columns:172px 1fr;background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .names>div{padding:0 10px 0 14px;display:flex;align-items:center;gap:9px;font-size:15px;font-weight:500;line-height:1.1;border-top:1px solid var(--line)}
@@ -134,3 +135,4 @@ dialog{border:1px solid var(--line);border-radius:8px;background:#121c28;color:v
 @media(max-width:480px){.hrow .chips{gap:6px}.hrow .chips span{padding-inline:9px}nav button{font-size:13px}.pick6{gap:5px}.pick6 label{font-size:12.5px}.wrap{padding-inline:14px}.dial{width:calc(100% + 12px);margin-inline:-6px}.row{padding-left:11px;gap:10px}.badge{width:34px;height:34px}.badge .ic{width:18px}.tl{grid-template-columns:118px 1fr}.names>div{padding:0 6px 0 9px;font-size:14px;gap:7px}}
 @media(max-width:350px){.pick6{grid-template-columns:repeat(3,minmax(0,1fr))}nav button{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:350px){.names-list b{font-size:.88em}.names-list select{width:44px}.names-list [data-move]{width:28px;min-width:28px}}

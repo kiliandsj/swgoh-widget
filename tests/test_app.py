@@ -272,15 +272,32 @@ class Echanges(unittest.TestCase):
     def test_ou_mettre_un_type_vi(self):
         r = self.roster(unit(self.full(10), gear=11), unit(self.full(10), "GRAND", gear=12), unit(self.full(10), "AUTRE", gear=13), {**unit(self.full(1), "ETOILES", gear=13), "currentRarity": 6})
         mod = {"slot": 4, "set": 4, "dots": 6, "tier": 5, "level": 15, "primary": 16, "stats": [[5, 18, 1]]}
-        found = w.place(r, {"VADER", "GRAND"}, {}, [], mod)
+        found = w.place(r, ["VADER", "GRAND"], {}, [], mod)
+        self.assertEqual(found["refused"], [{"id": "VADER", "why": "gear"}]); found = found["found"]
         self.assertEqual([x["id"] for x in found], ["GRAND", "AUTRE"])  # équipement 11 et 6 étoiles exclus, favori d'abord
         self.assertEqual(found[0]["gain"], 10)
-        broken = w.place(r, {"GRAND"}, {}, [], {**mod, "set": 1, "stats": [[5, 40, 1]]})[0]
+        broken = w.place(r, ["GRAND"], {}, [], {**mod, "set": 1, "stats": [[5, 40, 1]]})["found"][0]
         self.assertEqual((broken["id"], broken["lost"]), ("GRAND", []))  # six modules Vitesse : l'ensemble tient à cinq
-        self.assertEqual(w.place(r, {"GRAND"}, {}, [], {**mod, "stats": [[5, 5, 1]]}), [])
+        self.assertEqual([x["id"] for x in w.place(r, ["GRAND"], {}, [], {**mod, "stats": [[5, 5, 1]]})["found"]], [])
         arrow = {**mod, "slot": 2, "primary": 5, "stats": []}
-        self.assertEqual(w.place(r, {"GRAND"}, {}, [], arrow)[0]["gain"], 2)
-        self.assertEqual(server.placement({"slot": ["4"], "speed": ["18"], "dots": ["6"]}), [])
+        self.assertEqual(w.place(r, ["GRAND"], {}, [], arrow)["found"][0]["gain"], 2)
+        self.assertEqual(server.placement({"slot": ["4"], "speed": ["18"], "dots": ["6"]}), {"found": [], "refused": []})
+
+    def test_ordre_du_joueur(self):
+        star = self.full(5); star[0] = raw("451", speed=25)
+        r = self.roster(unit(self.full(10), "PALPATINE", relic=9), unit(self.full(12), "REVAN", relic=5), unit(star, "PETIT", gear=8))
+        for favorites in (["PALPATINE", "REVAN"], ["REVAN", "PALPATINE"]):
+            self.assertIn((favorites[0], "PETIT", 1), self.moves(w.advise(r, favorites, {}, [])))
+            mod = {"slot": 1, "set": 4, "dots": 5, "tier": 5, "level": 15, "primary": 49, "stats": [[5, 25, 1]]}
+            self.assertEqual([x["id"] for x in w.place(r, favorites, {}, [], mod)["found"]][:2], favorites)  # priorité avant gain
+
+    def test_ordre_enregistre(self):
+        server.state = server.defaults()
+        for i in ("A", "B", "C"): server.act("/api/favorite", {"id": i, "on": True})
+        server.act("/api/order", {"ids": ["C", "A", "B"]}); self.assertEqual(server.favorites(), ["C", "A", "B"])
+        server.act("/api/favorite", {"id": "D", "on": True}); self.assertEqual(server.favorites()[-1], "D")
+        with self.assertRaises(ValueError): server.act("/api/order", {"ids": ["C", "A"]})
+        server.act("/api/order", {}); self.assertFalse(server.state["ordered"])
 
     def test_type_vi(self):
         r = self.roster(unit(self.full(10), gear=11), unit(self.full(25, dots="6"), "FORT", gear=13))
@@ -289,7 +306,7 @@ class Echanges(unittest.TestCase):
     def test_entre_favoris_la_legende_passe_d_abord(self):
         r = self.roster(unit(self.full(20), "PETIT", relic=9), unit(self.full(5), "GLREY", relic=3))
         self.assertEqual(self.moves(w.advise(r, ["PETIT", "GLREY"], {}, [])), set())
-        found = self.moves(w.advise(r, ["PETIT", "GLREY"], {}, [], between=True))
+        found = self.moves(w.advise(r, w.automatic(r, ["PETIT", "GLREY"], []), {}, [], between=True))
         self.assertIn(("GLREY", "PETIT", 1), found); self.assertIn(("PETIT", "GLREY", 1), found)
 
     def test_usages_changent_le_choix(self):

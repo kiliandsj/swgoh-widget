@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=8">
+<link rel="stylesheet" href="assets/style.css?v=9">
 </head>
 <body>
 <div class="wrap">
@@ -101,7 +101,7 @@ function why(v,c){const p=c.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primary),
 function swapList(){
   const u=X.usage,info=u.total?`Lecture des meilleurs joueurs en cours : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?`Usages de ${u.players} des meilleurs joueurs, lus ${when(u.at)}.`:"Les usages des meilleurs joueurs ne sont pas encore lus : le calcul se fait sans eux.";
   const none=!S.favorites.length?"Choisissez vos favoris : ce sont eux qui recevront les meilleurs modules.":!X.swaps.length?(X.available||between?"Aucun échange utile : vos favoris ont déjà les meilleurs modules disponibles.":"Votre réserve est vide. Équipez vos modules libres sur des personnages non favoris, puis touchez Actualiser."):"";
-  return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}${u.error&&!u.total?` Dernière lecture en échec : ${esc(u.error)}.`:""}</p>${u.total||u.at?"":`<button class="btn" data-usage>Lire les meilleurs joueurs</button>`}${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
+  return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}${u.error&&!u.total?` Dernière lecture en échec : ${esc(u.error)}.`:""}</p>${u.total||u.at?"":`<button class="btn" data-usage>Lire les meilleurs joueurs</button>`}${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${c.rank}. ${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
   <p class="hint">${[c.legend?"Légende galactique":"",c.sets.length?`complète ${c.sets.map(s=>M.sets[s]).join(" et ")}`:"",c.lost.length?`casse ${c.lost.map(s=>M.sets[s]).join(" et ")}`:"",c.cost?`jusqu'à ${num(c.cost)} crédits`:""].filter(Boolean).join(" · ")}</p>
   <div class="list">${c.moves.map(v=>`<div class="row">${shape(v.slot,"g"+v.mod.tier,v.mod.dots)}<div class="t"><b>${M.slots[v.slot]} ${tint(v.mod)} de ${esc(nameOf(v.from))} ${badge(v.mod)}</b><small>${esc(brief(v.mod))}</small><small class="old">${v.old?`Remplace : ${esc(brief(v.old))}, note ${v.old.grade.letter} ${Math.round(v.old.grade.score)}`:"Emplacement vide"}</small>${why(v,c)}</div>${v.slot===2?"":`<div class="left"><strong>${plus(v.mod.speed-(v.old?.speed||0))||"="}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
   ${c.use?`<p class="hint">Meilleurs joueurs : ${c.use.sets.map(([s,p])=>`${M.sets[s]} ${p} %`).join(", ")}. Vitesse des modules : ${c.use.speed} en moyenne.</p>`:""}</section>`).join("")+rest(X.swaps)}`}
@@ -135,15 +135,15 @@ function judge(){
 let P=null,placeTimer;
 const placeQuery=()=>{const p=pick;return"api/place?"+new URLSearchParams({slot:p.slot,dots:p.dots,tier:p.tier,speed:p.speed||0,set:p.set||0,primary:p.slot===2?p.arrow:p.primary||0})};
 // Le serveur compare le module saisi à celui de chaque personnage, avec les mêmes poids que l'onglet Échanger.
-function findPlace(){clearTimeout(placeTimer);P=null;placeTimer=setTimeout(async()=>{const q=placeQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==placeQuery())return;P=j}catch{P=[];toast("Conseils non calculés, réessayez")}if($("#result"))$("#result").innerHTML=result()},250)}
+function findPlace(){clearTimeout(placeTimer);P=null;placeTimer=setTimeout(async()=>{const q=placeQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==placeQuery())return;P=j}catch{P={found:[],refused:[]};toast("Conseils non calculés, réessayez")}if($("#result"))$("#result").innerHTML=result()},250)}
 function result(){
   const p=pick,j=judge();if(!j)return `<div class="list"><div class="empty">Indiquez la vitesse secondaire.</div></div>`;
-  const known=p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot]),l=p.slot===2&&p.arrow==="0"?[]:(P||[]).filter(x=>scope()!=="fav"||x.favorite);
+  const known=p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot]),l=p.slot===2&&p.arrow==="0"?[]:(P?.found||[]).filter(x=>scope()!=="fav"||x.rank);
   const say=x=>[x.sets.length?`Complète l'ensemble ${x.sets.map(k=>M.sets[k]).join(" et ")}`:"",x.lost.length?`Casse l'ensemble ${x.lost.map(k=>M.sets[k]).join(" et ")}`:""].filter(Boolean).join(". ");
-  const row=x=>{const d=(+p.speed||0)-(x.old?.speed||0);return `<div class="row">${shape(p.slot,x.old?"g"+x.old.tier:"g1",x.old?.dots||5)}<div class="t"><b>${esc(nameOf(x.id))}</b><small>${x.old?`Remplace : ${esc(brief(x.old))}, note ${x.old.grade.letter} ${Math.round(x.old.grade.score)}`:"Emplacement vide"}</small>${say(x)?`<span class="act">${esc(say(x))}</span>`:""}</div>${p.slot===2?"":`<div class="left"><strong>${plus(d)||"="}</strong><small>vitesse</small></div>`}</div>`};
+  const row=x=>{const d=(+p.speed||0)-(x.old?.speed||0);return `<div class="row">${shape(p.slot,x.old?"g"+x.old.tier:"g1",x.old?.dots||5)}<div class="t"><b>${x.rank?x.rank+". ":""}${esc(nameOf(x.id))}</b><small>${x.old?`Remplace : ${esc(brief(x.old))}, note ${x.old.grade.letter} ${Math.round(x.old.grade.score)}`:"Emplacement vide"}</small>${say(x)?`<span class="act">${esc(say(x))}</span>`:""}</div>${p.slot===2?"":`<div class="left"><strong>${plus(d)||"="}</strong><small>vitesse</small></div>`}</div>`};
   const none=p.slot===2&&p.arrow==="0"?"":P===null?"Recherche des personnages…":scope()==="fav"&&!S.favorites.length?"Choisissez vos favoris, ou affichez tous les personnages.":"Aucun personnage n'y gagnerait.";
   return `<div class="verdict v-${j[0]}"><strong>${j[1]}</strong><p>${j[2]}</p></div>
-  ${l.length||none?`<div class="hrow" style="margin-top:24px"><h2>Où le mettre</h2></div>`:""}${l.length?`<div class="list swap" style="margin-top:0">${l.slice(0,8).map(row).join("")}</div>`:none?`<div class="list"><div class="empty">${none}</div></div>`:""}
+  ${l.length||none?`<div class="hrow" style="margin-top:24px"><h2>Où le mettre</h2></div>`:""}${P?.refused.length&&!(p.slot===2&&p.arrow==="0")?`<p class="hint">Pas d'intérêt pour ${P.refused.slice(0,6).map(x=>`${esc(nameOf(x.id))} (${({gear:"ne peut pas le porter",set:"casserait un ensemble",better:"a déjà mieux"})[x.why]})`).join(", ")}${P.refused.length>6?` et ${P.refused.length-6} autres`:""}.</p>`:""}${l.length?`<div class="list swap" style="margin-top:0">${l.slice(0,8).map(row).join("")}</div>`:none?`<div class="list"><div class="empty">${none}</div></div>`:""}
   ${known?"":`<p class="hint">Précisez l'ensemble${PRIMARIES[p.slot]?" et la stat principale":""} : sans eux, le conseil suppose qu'ils restent les mêmes que ceux du module remplacé.</p>`}`}
 function sorter(){
   if(P===null)findPlace();
@@ -159,13 +159,21 @@ function favForm(){
   const list=q=>[...M.characters].sort((a,b)=>byFav(a,b)||a.name.localeCompare(b.name,"fr")).filter(c=>plain(c.name).includes(plain(q))).map(c=>`<div class="row"><div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div>${star(c)}</div>`).join("")||'<div class="empty">Aucun personnage.</div>';
   $("#dlg").innerHTML=`<h2>Mes favoris</h2><p class="hint">Vos favoris reçoivent les meilleurs modules. Tous les autres personnages forment la réserve : ajoutez donc aussi ceux dont vous voulez garder les modules.</p><div class="field"><label for="f-q">Rechercher</label><input class="wide" type="text" id="f-q" autocomplete="off"></div><div class="names-list">${list("")}</div><button class="btn main" data-close>Terminé</button>`;
   $("#dlg").onchange=null;$("#dlg").oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};$("#dlg").showModal()}
+function orderForm(){
+  const n=S.favorites.length,box=$("#dlg"),y=$(".names-list")?.scrollTop||0;
+  box.innerHTML=`<h2>Ordre de priorité</h2><p class="hint">Le premier choisit ses modules avant tous les autres, puis le deuxième, et ainsi de suite. ${S.ordered?"":"Ordre automatique pour l'instant : légendes galactiques, relique, équipement."}</p>
+  ${n?`<div class="names-list">${S.favorites.map((id,i)=>`<div class="row"><select data-rank="${esc(id)}" aria-label="Place de ${esc(nameOf(id))}">${S.favorites.map((_,k)=>`<option value="${k}" ${k===i?"selected":""}>${k+1}</option>`).join("")}</select><div class="t"><b>${esc(nameOf(id))}</b></div><button class="star" data-move="${i}" data-by="-1" ${i?"":"disabled"} aria-label="Monter ${esc(nameOf(id))}">▲</button><button class="star" data-move="${i}" data-by="1" ${i<n-1?"":"disabled"} aria-label="Descendre ${esc(nameOf(id))}">▼</button></div>`).join("")}</div>`:'<div class="list"><div class="empty">Choisissez d\'abord vos favoris.</div></div>'}
+  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.ordered?'<button class="btn bare" data-auto>Ordre automatique</button>':""}</div>`;
+  if($(".names-list"))$(".names-list").scrollTop=y;box.oninput=null;
+  box.onchange=e=>{const id=e.target.dataset?.rank;if(id)rankTo(S.favorites.indexOf(id),+e.target.value)};if(!box.open)box.showModal()}
+async function rankTo(from,to){const ids=[...S.favorites];ids.splice(to,0,ids.splice(from,1)[0]);try{await call("order",{ids})}catch(e){toast(e.message)}orderForm()}
 const plain=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const views={
 mods(){
   if(!M){loadMods();return '<div class="empty">Lecture des modules…</div>'}
   if(!M.characters.length)return `<div class="list gap"><div class="empty">Vos personnages n'ont pas encore été lus. <button class="btn" data-refresh>Actualiser</button></div></div>`;
   const seg=(name,list,v)=>`<div class="chips" role="radiogroup" aria-label="${name==="modtab"?"Vue":"Personnages"}">${list.map(([k,l])=>`<label><input type="radio" name="${name}" value="${k}" ${k===v?"checked":""}><span>${l}</span></label>`).join("")}</div>`,none=scope()==="fav"&&!S.favorites.length;
-  return `<div class="hrow gap">${seg("modtab",[["swap","Échanger"],["up","Améliorer"],["weak","Remplacer"],["sort","Trier"]],modTab)}<div class="bar">${modTab==="swap"?"":seg("modscope",[["fav","Favoris"],["all","Tous"]],scope())}<button class="btn" data-favs>${ic("star")}Choisir</button></div></div>
+  return `<div class="hrow gap">${seg("modtab",[["swap","Échanger"],["up","Améliorer"],["weak","Remplacer"],["sort","Trier"]],modTab)}<div class="bar">${modTab==="swap"?"":seg("modscope",[["fav","Favoris"],["all","Tous"]],scope())}<button class="btn" data-favs>${ic("star")}Choisir</button><button class="btn" data-order>Priorité</button></div></div>
   ${none&&modTab!=="sort"&&modTab!=="swap"?`<div class="list"><div class="empty">Choisissez vos favoris : ils seront analysés en premier.</div></div>`:{swap:swapper,up:upgrades,weak,sort:sorter}[modTab]()}
   <div class="bar" style="margin-top:28px"><span class="hint">Modules équipés, lus ${when(M.at)}.</span><button class="btn bare" data-refresh>Actualiser</button></div>`},
 today(){
@@ -296,6 +304,9 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.fav){const on=!fav(d.fav),l=$(".names-list");if(l){try{await call("favorite",{id:d.fav,on});b.setAttribute("aria-pressed",on)}catch(e){toast(e.message)}}else{X=null;await send("favorite",{id:d.fav,on},on?"Ajouté aux favoris":"Retiré des favoris")}}
   else if(d.swaps!==undefined)loadSwaps();
   else if(d.usage!==undefined){b.disabled=true;if(await send("usage",{},"Lecture lancée, comptez au moins 5 minutes"))setTimeout(loadSwaps,8000)}
+  else if(d.order!==undefined)orderForm();
+  else if(d.move!==undefined)await rankTo(+d.move,+d.move+ +d.by);
+  else if(d.auto!==undefined){try{await call("order",{})}catch(e){toast(e.message)}orderForm()}
   else if(d.favs!==undefined)favForm();
   else if(d.close!==undefined){$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}

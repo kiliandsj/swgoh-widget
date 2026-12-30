@@ -35,7 +35,7 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "done": {}, "held": [], "outbox": [], "tick": 0,
+        "customs": [], "favorites": [], "ordered": False, "done": {}, "held": [], "outbox": [], "tick": 0,
         "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
@@ -355,10 +355,17 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": state["favorites"], "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": favorites(), "ordered": state["ordered"], "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
                 "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
+
+
+def favorites():
+    """Favoris, du plus important au moins important."""
+    if state["ordered"]:
+        return list(state["favorites"])
+    return w.automatic(roster["units"], state["favorites"], state["cache"]["legends"] or [])
 
 
 def modules():
@@ -371,8 +378,8 @@ def modules():
 
 def exchanges(query):
     with lock:
-        units, favorites, legends = roster["units"], list(state["favorites"]), state["cache"]["legends"] or []
-    found = w.advise(units, favorites, usage["units"], legends, "between" in query, "sets" in query)
+        units, ranked, legends = roster["units"], favorites(), state["cache"]["legends"] or []
+    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
@@ -382,8 +389,8 @@ def placement(query):
     mod = {"slot": slot, "set": number("set", 0, 8), "dots": number("dots", 5, 6), "tier": number("tier", 1, 5), "level": 15, "primary": number("primary", 0, 99),
            "stats": [[m.SPEED, speed, 1]] if speed and slot != m.ARROW else []}
     with lock:
-        units, favorites, legends = roster["units"], set(state["favorites"]), state["cache"]["legends"] or []
-    return w.place(units, favorites, usage["units"], legends, mod)
+        units, ranked, legends = roster["units"], favorites(), state["cache"]["legends"] or []
+    return w.place(units, ranked, usage["units"], legends, mod)
 
 
 def leads(value):
@@ -486,6 +493,11 @@ def act(path, body):
             ident = str(body["id"])[:80]
             rest = [f for f in state["favorites"] if f != ident]
             state["favorites"] = [*rest, ident][-300:] if body["on"] else rest
+        elif path == "/api/order":  # sans liste : retour à l'ordre automatique
+            wanted = [str(i) for i in body.get("ids") or []]
+            if wanted and (len(set(wanted)) != len(wanted) or set(wanted) != set(state["favorites"])):
+                raise ValueError("La liste des favoris a changé, rechargez la page")
+            state["favorites"], state["ordered"] = wanted or state["favorites"], bool(wanted)
         elif path == "/api/custom":
             set_custom(body)
         elif path == "/api/background/delete":

@@ -120,11 +120,16 @@ def best_six(char, pool, use, taken_from, allow_break):
 
 
 def place(roster, favorites, meta, legends, mod):
-    """Où mettre un module saisi à la main. Les stats secondaires non saisies sont ignorées des deux côtés."""
+    """Où mettre un module saisi à la main, dans l'ordre de priorité. Les stats secondaires non saisies sont ignorées des deux côtés."""
     bare = lambda x: {**x, "stats": [s for s in x["stats"] if s[0] == m.SPEED]}
-    out, legends = [], LEGENDS | set(legends)
-    for char in sorted(roster, key=lambda c: (c["id"] not in favorites, order(c, legends))):
-        if not (char["id"] in favorites or char["gear"] >= m.STRONG) or not fits(mod, char):
+    rank, legends = {ident: n for n, ident in enumerate(favorites, 1)}, LEGENDS | set(legends)
+    found, refused = [], []
+    for char in sorted(roster, key=lambda c: (rank.get(c["id"], len(rank) + 1), order(c, legends))):
+        favorite = char["id"] in rank
+        if not (favorite or char["gear"] >= m.STRONG):
+            continue
+        if not fits(mod, char):
+            refused += [{"id": char["id"], "why": "gear"}] * favorite
             continue
         use, old = profile(char["id"], meta), next((x for x in char["mods"] if x["slot"] == mod["slot"]), None)
         new = {**mod, "primary": mod["primary"] or (old["primary"] if old else None), "set": mod["set"] or (old["set"] if old else 0)}
@@ -132,21 +137,32 @@ def place(roster, favorites, meta, legends, mod):
         before, after = count_sets(char["mods"]), count_sets([*rest, new])
         lost = [k for k in SIZES if after[k - 1] // SIZES[k] < before[k - 1] // SIZES[k]]
         done = [k for k in SIZES if after[k - 1] // SIZES[k] > before[k - 1] // SIZES[k]]
-        gain = note(bare(new), use, old) - (note(bare(old), use, old) if old else 0) + set_value(after, use) - set_value(before, use)
+        alone = note(bare(new), use, old) - (note(bare(old), use, old) if old else 0)
+        gain = alone + set_value(after, use) - set_value(before, use)
         if gain >= 1:
-            out.append({"id": char["id"], "gain": round(gain, 1), "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)}, "lost": lost, "sets": done,
-                        "favorite": char["id"] in favorites, "legend": char["id"] in legends})
-    return sorted(out, key=lambda x: (not x["favorite"], -x["gain"]))
+            found.append({"id": char["id"], "rank": rank.get(char["id"]), "gain": round(gain, 1), "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)}, "lost": lost, "sets": done})
+        elif favorite:
+            refused.append({"id": char["id"], "why": "set" if alone >= 1 and lost else "better"})
+    first = rank.get(found[0]["id"], 0) if found else 0
+    others = sorted((x for x in found if not x["rank"]), key=lambda x: -x["gain"])
+    return {"found": [x for x in found if x["rank"]] + others, "refused": [x for x in refused if not first or rank[x["id"]] < first]}
 
 
 def order(char, legends):
-    """Priorité entre favoris : légendes galactiques, puis relique et équipement."""
+    """Priorité automatique : légendes galactiques, puis relique et équipement."""
     return (char["id"] not in legends, -char["relic"], -char["gear"], char["id"])
 
 
+def automatic(roster, favorites, legends):
+    """Ordre proposé tant que le joueur n'a pas fixé le sien."""
+    chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
+    return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends)) + [f for f in favorites if f not in chars]
+
+
 def advise(roster, favorites, meta, legends, between=False, allow_break=False):
-    favorites, legends = set(favorites), LEGENDS | set(legends)
-    ranked = sorted((c for c in roster if c["id"] in favorites), key=lambda c: order(c, legends))
+    """favorites : du plus important au moins important. Chacun choisit parmi ce que les précédents ont laissé."""
+    chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
+    ranked = [chars[f] for f in favorites if f in chars]
     reserve = [c for c in roster if c["id"] not in favorites]
     free = {(c["id"], x["slot"]): x for c in reserve for x in c["mods"]}
     own = {c["id"]: {(c["id"], x["slot"]): x for x in c["mods"]} for c in ranked}
@@ -174,7 +190,7 @@ def advise(roster, favorites, meta, legends, between=False, allow_break=False):
             before, after = count_sets(char["mods"]), count_sets([pool[k] for k in chosen])
             extra = set_value(after, use) - set_value(before, use)
             done = lambda counts: {k for k in SIZES if counts[k - 1] // SIZES[k]}
-            out.append({"id": char["id"], "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: -x["gain"]),
+            out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: -x["gain"]),
                         "gain": round(sum(x["gain"] for x in moves) + extra, 1), "speed": sum(x["mod"]["speed"] - (x["old"]["speed"] if x["old"] else 0) for x in moves),
                         "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": summary(char["id"], meta)})
-    return {"swaps": sorted(out, key=lambda c: -c["gain"]), "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve)}
+    return {"swaps": out, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve)}
