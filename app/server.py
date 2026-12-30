@@ -40,7 +40,7 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "ordered": False, "goals": {}, "onlyFullSets": False, "done": {}, "held": [], "outbox": [], "tick": 0,
+        "customs": [], "favorites": [], "ordered": False, "goals": {}, "onlyFullSets": False, "kept": [], "seen": {}, "done": {}, "held": [], "outbox": [], "tick": 0,
         "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "english": {}, "englishVersion": "", "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
@@ -507,12 +507,29 @@ def upgrades():
             "usage": {"at": usage["at"] if usage.get("skills") else 0, "players": usage["players"], **progress}}
 
 
+def finish(idents):
+    """Personnages terminés : leurs modules ne bougent plus tant que rien de nouveau n'arrive. Tous les modules d'aujourd'hui sont considérés comme vus."""
+    everything = [*roster["loose"], *(x for c in roster["units"] for x in c["mods"])]
+    after = [i for i in state["favorites"] if i in idents], {x["id"]: w.stamp(x) for x in everything if x.get("id")}
+    if after != (state["kept"], state["seen"]):
+        state["kept"], state["seen"] = after
+        save()
+
+
 def exchanges():
     with lock:
         units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
-        loose, full = list(roster["loose"]), state["onlyFullSets"]
-    found = w.advise(units, ranked, usage["units"], legends, full, goals, loose)
-    return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
+        loose, full, kept, seen = list(roster["loose"]), state["onlyFullSets"], list(state["kept"]), dict(state["seen"])
+        before = (ranked, goals, full, kept, roster["at"])
+    found = w.advise(units, ranked, usage["units"], legends, full, goals, loose, kept, seen)
+    with lock:
+        # Les premiers de la liste sans échange sont terminés. Seule une lecture du jeu le prouve, pas les échanges cochés ici.
+        same = before == (favorites(), state["goals"], state["onlyFullSets"], state["kept"], roster["at"])
+        busy = {x["id"] for x in found["swaps"]}
+        if same and usage["at"] and not roster.get("swapped") and not busy & set(kept):
+            first = next((n for n, i in enumerate(ranked) if i in busy), len(ranked))
+            finish(set(kept) | set(ranked[:first]))
+    return {**found, "kept": len(state["kept"]), "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
 def placement(query):
@@ -631,14 +648,17 @@ def act(path, body):
             wanted = [str(i) for i in body.get("ids") or []]
             if wanted and (len(set(wanted)) != len(wanted) or set(wanted) != set(state["favorites"])):
                 raise ValueError("La liste des favoris a changé, rechargez la page")
-            state["favorites"], state["ordered"] = wanted or state["favorites"], bool(wanted)
+            state["favorites"], state["ordered"], state["kept"] = wanted or state["favorites"], bool(wanted), []
         elif path == "/api/goal":  # sans objectif connu : retour à l'automatique
             ident, goal = str(body["id"])[:80], body["goal"]
             state["goals"].pop(ident, None)
+            state["kept"] = [i for i in state["kept"] if i != ident]
             if goal in w.GOALS:
                 state["goals"][ident] = goal
         elif path == "/api/sets":
-            state["onlyFullSets"] = bool(body["on"])
+            state["onlyFullSets"], state["kept"] = bool(body["on"]), []
+        elif path == "/api/keep":  # garder les modules actuels de toute l'équipe, ou tout recalculer
+            finish(set(state["favorites"]) if body["on"] else set())
         elif path == "/api/swapped":  # la prochaine lecture du jeu rétablit la réalité en cas d'erreur
             roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]], int(time.time()))
             roster["swapped"] = time.time()

@@ -436,6 +436,52 @@ class Echanges(unittest.TestCase):
         server.act("/api/goal", {"id": "HEROS", "goal": "tank"}); self.assertEqual(server.state["goals"], {"HEROS": "tank"})
         server.act("/api/goal", {"id": "HEROS", "goal": ""}); self.assertEqual(server.state["goals"], {})
 
+    def named(self, *units):
+        team = self.roster(*units)
+        for c in team:
+            for x in c["mods"]:
+                x["id"] = f"{c['id']}{x['slot']}"
+        return team
+
+    def test_equipe_terminee(self):
+        team = self.named(unit(self.full(10)), unit([raw("451", speed=20, primary=48), *self.full(5)[1:]], "PETIT", gear=8))
+        saved = server.roster, server.usage, {x: state for x, state in server.state.items() if x in ("favorites", "kept", "seen")}
+        try:
+            server.roster, server.usage = {"at": 1, "units": team, "loose": []}, {"at": 1, "players": 0, "units": {}}
+            server.state.update(favorites=["VADER"], kept=[], seen={})
+            self.assertTrue(server.exchanges()["swaps"])
+            self.assertEqual(server.state["kept"], [])  # il reste des échanges
+            server.act("/api/keep", {"on": True})
+            self.assertEqual(server.exchanges()["swaps"], [])
+            self.assertEqual([len(c["mods"]) for c in team], [6, 6])
+            better = json.loads(json.dumps(team))
+            better[1]["mods"][0]["level"] += 1
+            server.roster = {**server.roster, "at": 2, "units": better}
+            self.assertEqual([v["mod"]["id"] for x in server.exchanges()["swaps"] for v in x["moves"]], ["PETIT1"])  # module amélioré depuis
+            hole = [{**team[0], "mods": team[0]["mods"][:5]}, team[1]]
+            server.roster = {**server.roster, "at": 2, "units": hole}
+            self.assertEqual([v["slot"] for x in server.exchanges()["swaps"] for v in x["moves"]], [6])  # emplacement vide à remplir
+            server.roster = {**server.roster, "at": 3, "units": team}
+            server.act("/api/keep", {"on": False})
+            self.assertTrue(server.exchanges()["swaps"])
+        finally:
+            server.roster, server.usage = saved[:2]
+            server.state.update(saved[2])
+
+    def test_premier_termine_automatiquement(self):
+        saved = server.roster, server.usage, {x: state for x, state in server.state.items() if x in ("favorites", "kept", "seen")}
+        try:
+            server.roster, server.usage = {"at": 1, "units": self.named(unit(self.full(10))), "loose": [], "swapped": 5}, {"at": 1, "players": 0, "units": {}}
+            server.state.update(favorites=["VADER"], kept=[], seen={})
+            server.exchanges()
+            self.assertEqual(server.state["kept"], [])  # échange coché ici, pas encore confirmé par le jeu
+            del server.roster["swapped"]
+            server.exchanges()
+            self.assertEqual((server.state["kept"], len(server.state["seen"])), (["VADER"], 6))
+        finally:
+            server.roster, server.usage = saved[:2]
+            server.state.update(saved[2])
+
     def test_vignettes(self):
         from urllib.error import HTTPError
         from urllib.request import Request, urlopen

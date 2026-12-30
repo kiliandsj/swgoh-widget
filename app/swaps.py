@@ -11,6 +11,7 @@ ARROW = 30         # une flèche à vitesse en donne 30 : aucun bonus d'ensemble
 EXTRA = 1 / 2.1     # valeur en vitesse d'un point de note : 1 de vitesse en vaut 2,1
 WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
+NEWS = 3            # un personnage terminé ne se rouvre que pour un module nouveau ou amélioré qui rapporte au moins autant
 KEEP_FAV = 0.2    # à valeur égale, un module de la réserve passe avant celui d'un autre favori
 SIX = 2             # une stat principale de Type VI est plus forte : +2 de vitesse pour une flèche
 PASSES = 12  # tours de calcul au maximum ; quelques-uns suffisent
@@ -240,10 +241,16 @@ def automatic(roster, favorites, legends, meta={}):
     return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends, meta)) + [f for f in favorites if f not in chars]
 
 
-def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
+def stamp(mod):
+    """État d'un module : il change quand le module est amélioré."""
+    return [mod["dots"], mod["tier"], mod["level"], sum(rolls for _, _, rolls in mod["stats"])]
+
+
+def advise(roster, favorites, meta, legends, full=False, goals={}, loose=(), kept=(), seen={}):
     """favorites : du plus important au moins important. Comme dans Mods Optimizer, le premier choisit parmi tous les modules,
     y compris ceux des favoris suivants, puis le deuxième parmi ce qui reste, et ainsi de suite.
-    On recalcule jusqu'à ce que les modules abandonnés ne changent plus : faire les échanges dans l'ordre n'en fait pas apparaître d'autres."""
+    On recalcule jusqu'à ce que les modules abandonnés ne changent plus : faire les échanges dans l'ordre n'en fait pas apparaître d'autres.
+    kept : personnages terminés. Personne ne prend leurs modules, et eux ne regardent que les modules absents de seen (nouveaux ou améliorés)."""
     chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
     ranked = [chars[f] for f in favorites if f in chars]
     reserve = [c for c in roster if c["id"] not in favorites]
@@ -251,6 +258,9 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
     mods |= {("", x["slot"], x["id"]): {**x, "cost": 0} for x in loose}  # inventaire : aucun propriétaire, rien à payer pour les retirer
     start = {c["id"]: {(c["id"], x["slot"]) for x in c["mods"]} for c in ranked}
     free = set(mods) - set().union(*start.values())
+    kept = {i for i in kept if i in start}
+    shut = set().union(*(start[i] for i in kept))
+    fresh = {k for k in free if mods[k].get("id") and seen.get(mods[k]["id"]) != stamp(mods[k])}
     uses = {c["id"]: aim(profile(c["id"], meta), goals.get(c["id"])) for c in ranked}
     notes = {}
 
@@ -265,9 +275,17 @@ def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
         for rank, char in enumerate(ranked):
             ident = char["id"]
             mine = start[ident] - taken
-            later = set().union(*(start[c["id"]] for c in ranked[rank + 1:])) - released
+            later = set().union(*(start[c["id"]] for c in ranked[rank + 1:])) - released - (shut - start[ident])
             pool = {k: mods[k] for k in sorted((free | released | later | mine) - taken)}
-            held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, full)
+            if ident in kept:
+                worn = {k[1] for k in mine}  # un emplacement vide accepte aussi les modules déjà vus
+                near = {k: mods[k] for k in sorted({k for k in (free | released) - taken if k in fresh or k[1] not in worn} | mine)}
+                held[ident] = best_six(char, near, lambda k: worth(char, k), uses[ident], mine, set(), full)
+                total = lambda keys: sum(worth(char, k) for k in keys) + set_value(count_sets(mods[k] for k in keys), uses[ident])
+                if total(held[ident]) - total(mine) < NEWS:
+                    held[ident] = mine
+            else:
+                held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, full)
             top = max(uses[ident]["sets"], key=uses[ident]["sets"].get, default=0) if uses[ident] else 0
             if top and count_sets(mods[k] for k in held[ident])[top - 1] < SIZES[top]:
                 wants[ident] = (top, pool, mine, later)
