@@ -318,7 +318,7 @@ def read_usage(pause=1):
     temp.write_text(json.dumps(fresh))
     temp.replace(USAGE)
     usage = fresh
-    log.info("Modules de %s joueurs Kyber lus", read)
+    log.info("Modules de %s joueurs lus", read)
 
 
 def keep_usage():
