@@ -108,8 +108,8 @@ details[open] summary::after{transform:rotate(225deg);margin-top:4px}details .in
 .hide{position:absolute;width:1px;height:1px;opacity:0}input[type=search]{min-height:46px;padding:8px 12px;border-radius:5px;border:1px solid #42566a;background:#0c141e}
 .face{--s:40px;position:relative;display:grid;place-items:center;width:var(--s);height:var(--s);flex:none;border-radius:50%}
 .face img,.face i{width:100%;height:100%;border-radius:50%;object-fit:cover;display:grid;place-items:center;background:#1d2c3d;font:600 calc(var(--s)*.38)/1 var(--head);color:#c8d3dd}
-.face svg{position:absolute;inset:0;width:100%;height:100%}.face svg circle{fill:none;stroke:var(--g,#4a5b6c);stroke-width:5;stroke-linecap:butt}.face svg .none{--g:var(--late);stroke-dasharray:4 4 4 4 4 4 4 332}
-.face:has(svg) img,.face:has(svg) i{width:85%;height:85%}
+.face>svg{position:absolute;inset:0;width:100%;height:100%}.face>svg circle{fill:none;stroke:var(--g,#4a5b6c);stroke-width:5;stroke-linecap:butt}.face>svg .none{--g:var(--late);stroke-dasharray:4 4 4 4 4 4 4 332}
+.face:has(>svg) img,.face:has(>svg) i{width:85%;height:85%}
 .sum{margin:0 0 6px;font-size:18px}.sum b{font:600 23px/1 var(--head)}.tot{font:600 23px/1 var(--head);color:#5fd08a;white-space:nowrap}
 .crew{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:12px;margin-top:16px}
 .card{position:relative;display:flex;flex-direction:column;align-items:center;gap:3px;padding:16px 8px 13px;border:1px solid var(--line);border-radius:8px;background:var(--panel);text-align:center;transition:border-color .15s,transform .15s}
