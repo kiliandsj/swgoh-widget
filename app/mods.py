@@ -42,6 +42,7 @@ def read_roster(units):
         if not u.get("relic") or u["currentLevel"] < MOD_LEVEL:
             continue
         out.append({"id": u["definitionId"].split(":")[0], "gear": u["currentTier"], "stars": u.get("currentRarity", 7), "relic": max(0, u["relic"]["currentTier"] - 2),
+                    "level": u["currentLevel"], "skills": {k["id"]: k.get("tier") or 0 for k in u.get("skill") or []},
                     "mods": sorted((read_mod(m) for m in u.get("equippedStatMod") or []), key=lambda m: m["slot"])})
     return out
 

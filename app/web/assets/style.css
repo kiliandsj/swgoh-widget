@@ -216,3 +216,13 @@ dialog{border:1px solid var(--line);border-radius:8px;background:#121c28;color:v
 @media(max-width:350px){.pick6{grid-template-columns:repeat(3,minmax(0,1fr))}nav button{font-size:12px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 @media(max-width:480px){.picks{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:5px}.pk .face{--s:64px}.pk b{font-size:13.5px}}
+/* Zêtas et omicrons */
+.next{--k:#c58bff;display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 20px;align-items:center;margin-top:14px;padding:20px;border:1px solid var(--k);border-radius:12px;background:linear-gradient(120deg,color-mix(in srgb,var(--k) 20%,#111b27),#111b27 62%)}.next.omicron{--k:#6fdcc4}
+.next small{color:var(--k);font-weight:600;font-size:15.5px}.next h2{margin:2px 0 3px;font-size:32px;line-height:1.05;overflow-wrap:break-word}.next p{margin:3px 0 0}.next .who{font-size:18px;font-weight:600}.next .more{grid-column:1/-1;margin:8px 0 -10px}.next .more p{margin:2px 0 12px}
+.nx{position:relative}.nx .face{--s:128px;box-shadow:0 0 0 3px var(--k)}.sg{position:absolute;right:-2px;bottom:-2px;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:var(--k);color:var(--dark);font:700 25px/1 var(--head)}
+.md{color:var(--guild)}.blk{color:var(--me)!important}.modes{margin:0 0 14px}
+.ab summary{padding:9px 14px}.ab .face{--s:52px}.ab .t{flex:1;min-width:0;overflow-wrap:break-word;line-height:1.25}.ab small{color:var(--soft);font-size:15px}.ab .in p{margin:0 0 8px}
+.nt{flex:none;padding:3px 9px;border-radius:4px;border:1px solid var(--q,var(--line));color:var(--q,var(--soft));font-size:14px;font-weight:600}.n5{--q:#6accf2}.n4{--q:#d5dee6}.n3{--q:#f5c26b}.n2{--q:#a9b7c4}.n1{--q:#dd9b6c}.n0{--q:#8594a2}
+.others>.list{margin-top:4px}.hint a{color:var(--ink)}
+@media(max-width:480px){.next{padding:16px 14px;gap:4px 14px}.nx .face{--s:92px}.sg{width:34px;height:34px;font-size:20px}.next h2{font-size:27px}nav button{font-size:12px}.ab summary{padding-inline:10px;gap:10px}.ab .face{--s:44px}.nt{padding:2px 6px;font-size:13px}}
+@media(max-width:350px){nav button{font-size:10.5px}.nx .face{--s:72px}.next h2{font-size:24px}}

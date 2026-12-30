@@ -9,6 +9,7 @@ os.environ["TZ"] = "Europe/Paris"
 sys.path.insert(0, str(Path(__file__).parent.parent / "app"))
 import mods as m
 import schedule as s
+import skills as k
 import swaps as w
 import server
 
@@ -506,6 +507,79 @@ class Echanges(unittest.TestCase):
             self.assertIs(server.usage, before)  # un échec garde les anciens usages
         finally:
             server.comlink = old
+
+
+class Capacites(unittest.TestCase):
+    flags = lambda self, *kinds: [{"requiredUnitLevel": 1}] * 6 + [{"requiredUnitLevel": 82, f"is{kind}Tier": True} for kind in kinds]
+    def setUp(self):
+        skills = [{"id": "a", "abilityReference": "A", "tier": self.flags("Zeta")}, {"id": "b", "abilityReference": "B", "tier": self.flags("Zeta", "Omicron"), "omicronMode": 9},
+                  {"id": "gl", "abilityReference": "G", "tier": self.flags("Zeta")}, {"id": "c", "abilityReference": "C", "tier": self.flags()}]
+        self.table = k.table(skills, [{"id": i, "nameKey": i, "tier": [{"upgradeDescKey": f"{i}{n}"} for n in range(8)]} for i in "ABCG"])
+        self.words = {"en": {"A": "Boundless Ambition", "B": "Brute", "G": "Galactic Legend"}, "fr": {"A": "Ambition", "B": "Brute", "G": "Légende", "B7": "En Grande Arène"}}
+    unit = lambda self, ident, skills, **more: {"id": ident, "skills": skills, "gear": 13, "relic": 5, "level": 85, "mods": [], **more}
+
+    def test_zetas_et_omicrons_reperes(self):
+        self.assertEqual(sorted(self.table), ["a", "b", "gl"])
+        self.assertEqual((self.table["b"]["zeta"]["tier"], self.table["b"]["omicron"]["tier"], self.table["b"]["omicron"]["text"]), (6, 7, "B7"))
+
+    def test_document_en_colonnes_et_en_lignes(self):
+        columns = '"KYBER","","BESKAR",""\n"Rey - Galactic Legend (3)","","General Hux - Boundless Amibition",""\n'
+        self.assertEqual(k.notes(columns), [["Rey", "Galactic Legend", 5, 3], ["General Hux", "Boundless Amibition", 4, 1]])
+        rows = '"","GRAND ARENA","",""\n"KYBER","","","Savage Opress - Brute"\n"","","","Kleya - Always\n(TBD waiting for tests)"\n"BRONZIUM","","","BT-1 - X (2)"\n'
+        self.assertEqual(k.notes(rows), [["Savage Opress", "Brute", 5, 1], ["Kleya", "Always", 5, 1], ["BT-1", "X", 1, 2]])
+
+    def test_noms_approchants(self):
+        owned = {("GLREY", "gl"): ("Rey", "Galactic Legend"), ("GLLEIA", "gl"): ("Leia Organa", "Galactic Legend"), ("HUX", "a"): ("General Hux", "Boundless Ambition"), ("DR", "x"): ("Doctor Aphra", "Droid Savant")}
+        entries = [["Rey", "Galactic Legend", 5, 3], ["General Hux", "Boundless Amibition", 4, 1], ["Dr. Aphra", "Droid Savant", 3, 2]]
+        self.assertEqual({key: v[0] for key, v in k.match(entries, owned).items()}, {("GLREY", "gl"): 5, ("HUX", "a"): 4, ("DR", "x"): 3})  # la capacité de Leia, absente du document, n'hérite pas de celle de Rey
+
+    def test_ordre_conseille(self):
+        units = [self.unit("HUX", {"a": 5}), self.unit("SAVAGE", {"b": 6}), self.unit("REY", {"gl": 6}), self.unit("LOW", {"a": 5}, level=60), self.unit("OUT", {"a": 5})]
+        names = {"HUX": "General Hux", "SAVAGE": "Savage Opress", "REY": "Rey"}
+        rated = {"zeta": [["General Hux", "Boundless Ambition", 4, 1]], "omicron": [["Savage Opress", "Brute", 5, 1]]}
+        found = k.advise(units, ["REY", "HUX", "SAVAGE", "LOW"], self.table, rated, {"SAVAGE/b": {"7": 15, "6": 5}}, names, self.words)
+        self.assertEqual([(x["unit"], x["team"], x["level"]) for x in found["zeta"]["list"]], [("HUX", True, 0), ("LOW", True, 82), ("OUT", False, 0)])
+        self.assertEqual(found["zeta"]["done"], 2)  # Rey et Savage
+        x, = found["omicron"]["list"]
+        self.assertEqual((x["unit"], x["note"], x["used"], x["group"], x["zeta"], x["text"]), ("SAVAGE", 5, 75, "gac", False, "En Grande Arène"))
+        before, = k.advise([self.unit("SAVAGE", {"b": 3})], [], self.table, {}, {}, names, self.words)["omicron"]["list"]
+        self.assertEqual((before["zeta"], before["note"], before["steps"]), (True, None, 4))
+
+    def test_usages(self):
+        meta = {}
+        for tier in (7, 0):
+            k.tally(meta, [{"definitionId": "SAVAGE:SEVEN_STAR", "relic": {"currentTier": 3}, "skill": [{"id": "b", **({"tier": tier} if tier else {})}]}, {"definitionId": "SHIP:SEVEN_STAR", "skill": [{"id": "z", "tier": 7}]}])
+        self.assertEqual(meta, {"SAVAGE/b": {"7": 1, "0": 1}})
+
+    def test_lecture_et_pannes(self):
+        calls, sheet = [], {"zeta": [["Rey", "Galactic Legend", 5, 1]], "omicron": []}
+        def fake(path, body, timeout=90):
+            calls.append(body.get("payload", {}).get("items") or path)
+            if path == "/metadata":
+                return {"latestGamedataVersion": "g", "latestLocalizationBundleVersion": "t"}
+            if path == "/localization":
+                language = body["payload"]["id"].split(":")[1]
+                return {f"Loc_{language}.txt": f"A|[c]Nom {language}[/c]"}
+            return {"4": {"skill": [{"id": "a", "abilityReference": "A", "tier": self.flags("Zeta")}]}, server.ABILITY: {"ability": [{"id": "A", "nameKey": "A", "tier": []}]}}[body["payload"]["items"]]
+        old = server.comlink, server.read_notes, server.abilities
+        try:
+            server.comlink, server.read_notes = fake, sheet.get
+            server.read_skills()
+            self.assertEqual((server.abilities["words"]["fr"]["A"], server.abilities["notes"]["zeta"][0][0]), ("Nom FRE_FR", "Rey"))
+            calls.clear()
+            server.read_skills()
+            self.assertEqual(calls, ["/metadata"])  # rien n'a changé : pas de lecture lourde
+            def broken(kind): raise RuntimeError("document modifié")
+            server.read_notes, server.abilities = broken, {**server.abilities, "notesAt": 0}
+            with self.assertRaises(RuntimeError):
+                server.read_skills()
+            self.assertIn("document modifié", server.skills_error)
+            self.assertEqual(server.abilities["notes"]["zeta"][0][0], "Rey")  # les notes précédentes restent
+            self.assertTrue({"zeta", "omicron", "ready", "notesAt"} <= set(server.upgrades()))
+        finally:
+            server.comlink, server.read_notes, server.abilities = old
+            server.skills_error = ""
+            server.SKILLS.unlink(missing_ok=True)
 
 
 class Ntfy(BaseHTTPRequestHandler):

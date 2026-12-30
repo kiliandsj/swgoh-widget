@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 import mods as m
 import schedule as s
+import skills as k
 import swaps as w
 
 COMLINK = os.environ.get("COMLINK_URL", "http://comlink:3000").rstrip("/")
@@ -26,6 +27,9 @@ WEB = Path(__file__).parent / "web"
 STATE = DATA / "state.json"
 ROSTER = DATA / "roster.json"  # à part : state.json est réécrit toutes les 30 s
 USAGE = DATA / "usage.json"  # usages des meilleurs joueurs, relus chaque semaine
+SKILLS = DATA / "skills.json"  # capacités du jeu et notes de la communauté
+NOTES = "https://docs.google.com/spreadsheets/d/1DIM_122R5blIYnqzJkfb9PYVvNvD1Y52trDnjhTYz6o/gviz/tq?tqx=out:csv&sheet="
+NOTE_TABS = {"zeta": "All%20Zetas%20Ranked", "omicron": "All%20Omicrons%20Ranked"}
 REFRESH = 15 * 60
 log = logging.getLogger("swgoh")
 lock = threading.RLock()
@@ -68,6 +72,9 @@ roster.setdefault("loose", [])
 usage = json.loads(USAGE.read_text()) if USAGE.exists() else {"at": 0, "players": 0, "units": {}}
 progress = {"read": 0, "total": 0, "error": ""}
 read_now = threading.Event()
+abilities = {"game": "", "texts": "", "table": {}, "words": {"fr": {}, "en": {}}, "notesAt": 0, "notes": {}, **(json.loads(SKILLS.read_text()) if SKILLS.exists() else {})}
+skills_error = ""
+skills_now = threading.Event()
 
 
 def comlink(path, body, timeout=90):
@@ -84,33 +91,36 @@ def seconds(value):
     return value // 1000 if value > 100_000_000_000 else value
 
 
+def read_texts(version, language, keys):
+    """Textes du jeu demandés, débarrassés de leurs balises."""
+    found = dict.fromkeys(keys, "")
+    for line in comlink("/localization", {"payload": {"id": f"{version}:{language}"}, "unzip": True}, 180)[f"Loc_{language}.txt"].splitlines():
+        key, sep, value = line.partition("|")
+        if sep and key in found:
+            found[key] = s.clean(value)
+    return found
+
+
 def event_names(keys, cache):
     """Noms français des événements, relus seulement quand les textes du jeu changent."""
     version = comlink("/metadata", {})["latestLocalizationBundleVersion"]
     if version == cache["version"] and all(k in cache["names"] for k in keys):
         return cache["names"], version
-    texts = comlink("/localization", {"payload": {"id": version + ":FRE_FR"}, "unzip": True}, 180)
-    names = {k: "" for k in keys}
-    for line in texts["Loc_FRE_FR.txt"].splitlines():
-        key, sep, value = line.partition("|")
-        if sep and key in names:
-            names[key] = s.clean(value)
-    return names, version
+    return read_texts(version, "FRE_FR", keys), version
 
 
 def english_names(keys, cache, version):
     """Noms anglais des personnages : ils servent seulement à reconnaître les fichiers de vignettes."""
     if version == cache["englishVersion"] and all(k in cache["english"] for k in keys):
         return cache["english"], version
-    names = dict.fromkeys(keys, "")
-    for line in comlink("/localization", {"payload": {"id": version + ":ENG_US"}, "unzip": True}, 180)["Loc_ENG_US.txt"].splitlines():
-        key, sep, value = line.partition("|")
-        if sep and key in names:
-            names[key] = s.clean(value)
-    return names, version
+    return read_texts(version, "ENG_US", keys), version
 
 
-UNITS = "137438953472"  # collection « units » de /data
+UNITS, SKILL, ABILITY = "137438953472", "4", "2097152"  # collections de /data
+
+
+def game_data(version, items, name):
+    return comlink("/data", {"payload": {"version": version, "includePveUnits": False, "items": items}, "enums": False}, 300)[name]
 
 
 def unit_keys(ids, cache):
@@ -119,7 +129,7 @@ def unit_keys(ids, cache):
     if all(i in known for i in ids) and cache["legends"] is not None:
         return known, cache["legends"]
     game = comlink("/metadata", {})["latestGamedataVersion"]
-    units = comlink("/data", {"payload": {"version": game, "includePveUnits": False, "items": UNITS}, "enums": False}, 300)["units"]
+    units = game_data(game, UNITS, "units")
     wanted = set(ids)
     found = {u["baseId"]: u["nameKey"] for u in units if u.get("baseId") in wanted and u.get("nameKey")}
     legends = [u["baseId"] for u in units if u.get("baseId") in wanted and (u.get("legend") or "galactic_legend" in (u.get("categoryId") or []))]
@@ -323,12 +333,14 @@ def read_usage(pause=1):
     """Modules des meilleurs joueurs Kyber, un profil public par seconde. Seuls des totaux par personnage sont gardés."""
     global usage
     players = best_players(pause)
-    units, read, failed = {}, 0, 0
+    units, tiers, read, failed = {}, {}, 0, 0
     progress.update(read=0, total=len(players))
     try:
         for ident in players:
             try:
-                w.tally(units, comlink("/player", {"payload": {"playerId": ident}, "enums": False}).get("rosterUnit") or [])
+                found = comlink("/player", {"payload": {"playerId": ident}, "enums": False}).get("rosterUnit") or []
+                w.tally(units, found)
+                k.tally(tiers, found)
                 read, failed = read + 1, 0
             except Exception as error:
                 failed += 1
@@ -342,7 +354,7 @@ def read_usage(pause=1):
             raise RuntimeError(f"seulement {read} joueurs lus")
     finally:
         progress.update(read=0, total=0)
-    fresh = {"at": int(time.time()), "players": read, "units": units, "combos": True}
+    fresh = {"at": int(time.time()), "players": read, "units": units, "skills": tiers, "combos": True}
     temp = USAGE.with_suffix(".tmp")
     temp.write_text(json.dumps(fresh))
     temp.replace(USAGE)
@@ -354,7 +366,7 @@ def keep_usage():
     """Une lecture par semaine, après la première lecture réussie du profil. Nouvel essai une heure après un échec."""
     while True:
         wait = 60
-        if read_now.is_set() or (state["cache"]["at"] and (time.time() - usage["at"] > 7 * s.DAY or not usage.get("combos"))):
+        if read_now.is_set() or (state["cache"]["at"] and (time.time() - usage["at"] > 7 * s.DAY or not usage.get("skills"))):
             read_now.clear()
             progress["error"] = ""
             try:
@@ -364,6 +376,62 @@ def keep_usage():
                 log.warning("Meilleurs joueurs : %s", progress["error"])
                 wait = s.HOUR
         read_now.wait(wait)
+
+
+def read_notes(kind):
+    """Un onglet du document de la communauté. Google renvoie le premier onglet si le nom n'existe plus : trop peu de lignes le trahit."""
+    with urlopen(Request(NOTES + NOTE_TABS[kind], headers={"User-Agent": "echeances-swgoh"}), timeout=60) as response:
+        found = k.notes(response.read(5_000_000).decode("utf-8", "replace"))
+    if len(found) < 30:
+        raise RuntimeError(f"document modifié, {len(found)} lignes reconnues")
+    return found
+
+
+def read_skills():
+    """Capacités relues quand le jeu change, notes chaque semaine. Un échec garde les données précédentes."""
+    global abilities, skills_error
+    new, errors = dict(abilities), []
+    try:
+        meta = comlink("/metadata", {})
+        game, texts = meta["latestGamedataVersion"], meta["latestLocalizationBundleVersion"]
+        if game != new["game"]:
+            new.update(table=k.table(game_data(game, SKILL, "skill"), game_data(game, ABILITY, "ability")), texts="")
+        if texts != new["texts"]:
+            keys = k.text_keys(new["table"])
+            new.update(words={"fr": read_texts(texts, "FRE_FR", keys), "en": read_texts(texts, "ENG_US", keys)}, texts=texts)
+        new["game"] = game
+    except Exception as error:
+        new = dict(abilities)
+        errors.append(f"Capacités du jeu : {explain(error)}")
+    if time.time() - new["notesAt"] > 7 * s.DAY:
+        try:
+            new["notes"], new["notesAt"] = {kind: read_notes(kind) for kind in NOTE_TABS}, int(time.time())
+        except Exception as error:
+            errors.append(f"Notes de la communauté : {explain(error)}")
+    skills_error = " | ".join(errors)
+    if new != abilities:
+        temp = SKILLS.with_suffix(".tmp")
+        temp.write_text(json.dumps(new, ensure_ascii=False))
+        temp.replace(SKILLS)
+        abilities = new
+    if errors:
+        raise RuntimeError(skills_error)
+
+
+def keep_skills():
+    """Première lecture dès que le profil est lu, puis une vérification par heure. Après un échec : 30 s, 60 s... jusqu'à une heure."""
+    pause = 30
+    while True:
+        wait = 15
+        if state["cache"]["at"]:
+            skills_now.clear()
+            try:
+                read_skills()
+                wait, pause = s.HOUR, 30
+            except Exception as error:
+                log.warning("Zêtas et omicrons : %s", error)
+                wait, pause = pause, min(pause * 2, s.HOUR)
+        skills_now.wait(wait)
 
 
 def loop(work, pause):
@@ -425,6 +493,18 @@ def modules():
     characters = [{**c, "en": english.get(keys.get(c["id"], ""), "")} for c in m.analyse(units, names)]
     return {"at": at, "characters": characters, "limits": m.LIMITS, "slots": m.SLOTS, "stats": m.STATS, "colors": m.COLORS,
             "sets": {k: name for k, (name, _) in m.SETS.items()}}
+
+
+def upgrades():
+    """Zêtas et omicrons à poser, pour la page du même nom."""
+    with lock:
+        cache, units, ranked = state["cache"], roster["units"], favorites()
+        english = {i: cache["english"].get(key, "") for i, key in cache["unitKeys"].items()}
+        at = roster["at"]
+        known, tiers = abilities, usage.get("skills") or {}
+    found = k.advise(units, ranked, known["table"], known["notes"], tiers, english, known["words"])
+    return {**found, "at": at, "ready": bool(known["table"]) and any(u.get("skills") for u in units), "notesAt": known["notesAt"], "error": skills_error,
+            "usage": {"at": usage["at"] if usage.get("skills") else 0, "players": usage["players"], **progress}}
 
 
 def exchanges():
@@ -533,6 +613,8 @@ def act(path, body):
         return refresh()
     if path == "/api/usage":
         return read_now.set()
+    if path == "/api/skills":  # nouvel essai après une lecture en échec
+        return skills_now.set()
     with lock:
         if path == "/api/done":
             if body["done"]:
@@ -615,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, modules())
         elif path == "/api/swaps":
             self.reply(200, exchanges())
+        elif path == "/api/skills":
+            self.reply(200, upgrades())
         elif path == "/api/ranking":
             self.reply(200, ranking())
         elif path == "/api/place":
@@ -695,6 +779,7 @@ def main():
     signal.signal(signal.SIGTERM, lambda *_: sys.exit())  # sinon Docker attend 10 s avant de forcer l'arrêt
     threading.Thread(target=keep_fresh, daemon=True).start()
     threading.Thread(target=keep_usage, daemon=True).start()
+    threading.Thread(target=keep_skills, daemon=True).start()
     threading.Thread(target=loop, args=(tick, 30), daemon=True).start()
     port = int(os.environ.get("PORT", "8080"))
     log.info("Application prête sur le port %s", port)

@@ -74,6 +74,20 @@ La note et la lettre approchent celles de swgoh.gg : les poids ont été déduit
 
 Les seuils de vitesse sont dans `LIMITS` (`app/mods.py`). Ce sont des conventions de joueurs, pas des règles du jeu.
 
+## Zêtas et omicrons
+
+La page Zêtas donne le prochain zêta et le prochain omicron à poser, puis les suivants. L'équipe et son ordre sont ceux de la page Modules. Ce qui est posé dans le jeu disparaît à la lecture suivante.
+
+Ordre, calculé dans `app/skills.py` (poids en tête du fichier) :
+
+1. Note de la capacité, de Kyber (5) à Carbonite (0), dans [The Ultimate SWGoH Resource](https://docs.google.com/spreadsheets/d/1DIM_122R5blIYnqzJkfb9PYVvNvD1Y52trDnjhTYz6o/edit), un document de la communauté lu chaque semaine par le NAS. Une capacité absente est estimée par l'usage seul.
+2. Place du personnage dans l'équipe : jusqu'à 2 niveaux de note.
+3. Part des meilleurs joueurs qui l'ont posée : jusqu'à 1 niveau.
+
+Un personnage sous l'équipement 12 perd 1,5 niveau ; une capacité dont le niveau de personnage requis n'est pas atteint passe en dernier. Les noms du document sont rapprochés des noms anglais du jeu, fautes de frappe comprises. Le jeu ne transmet ni les stocks de zêtas ni ceux d'omicrons.
+
+Les capacités viennent de Comlink (`/data`), relues seulement quand le jeu change. Tout est dans `skills.json`, dans le dossier de données. Si le document disparaît, les dernières notes connues restent.
+
 ## Mise à jour
 
 Redéployer la stack : `pull_policy: build` reconstruit l'image avec le dernier code. Les réglages restent dans `/volume1/docker/swgoh/data/state.json`.
