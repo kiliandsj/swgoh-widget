@@ -376,6 +376,16 @@ def exchanges(query):
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
+def placement(query):
+    number = lambda key, low, high: min(high, max(low, int((query.get(key) or ["0"])[0] or 0)))
+    slot, speed = number("slot", 1, 6), number("speed", 0, 40)
+    mod = {"slot": slot, "set": number("set", 0, 8), "dots": number("dots", 5, 6), "tier": number("tier", 1, 5), "level": 15, "primary": number("primary", 0, 99),
+           "stats": [[m.SPEED, speed, 1]] if speed and slot != m.ARROW else []}
+    with lock:
+        units, favorites, legends = roster["units"], set(state["favorites"]), state["cache"]["legends"] or []
+    return w.place(units, favorites, usage["units"], legends, mod)
+
+
 def leads(value):
     value = sorted({int(v) for v in value}, reverse=True)
     if len(value) > 8 or any(not 0 <= v <= 20160 for v in value):
@@ -525,6 +535,11 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(200, modules())
         elif path == "/api/swaps":
             self.reply(200, exchanges(parse_qs(urlparse(self.path).query)))
+        elif path == "/api/place":
+            try:
+                self.reply(200, placement(parse_qs(urlparse(self.path).query)))
+            except ValueError:
+                self.reply(400, {"error": "Module invalide"})
         elif path == "/api/events":  # données brutes, pour comprendre un événement mal affiché
             self.reply(200, state["cache"]["events"])
         elif path == "/api/health":

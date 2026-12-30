@@ -75,7 +75,7 @@ function dial(){
   <svg class="orb" viewBox="0 0 400 400" role="group" aria-label="Échéances des 24 prochaines heures">${["me","guild"].map(w=>`<circle class="ring ${w}" cx="200" cy="200" r="${R[w]}"/>`).join("")}<path d="M200 8V52" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>${hours}${arc}
   ${list.map(m=>{const[x,y]=pt(R[m.w],m.t),dl=(todo(m).length?todo(m):m.items).some(i=>i.start<i.end);return `<g class="mk ${m.w} ${m.items.every(i=>i.done)?"ok":""} ${m===sel?"on":""}" data-orb="${m.k}" tabindex="0" role="button" aria-label="${esc(m.items.map(i=>i.title).join(", "))}, ${when(m.t)}"><circle class="hit" cx="${x}" cy="${y}" r="17"/><circle class="d" cx="${x}" cy="${y}" r="${dl?9:5.5}"/></g>`}).join("")}</svg></div>`}
 // ---------- Modules ----------
-let M=null,X=null,between=false,breakSets=false,modTab="swap",modScope="",more=false,pick={slot:4,tier:1,speed:"",arrow:"5",set:"",primary:""};
+let M=null,X=null,between=false,breakSets=false,modTab="swap",modScope="",more=false,pick={slot:4,dots:5,tier:1,speed:"",arrow:"5",set:"",primary:""};
 try{modTab=localStorage.modTab2||"swap";between=localStorage.between==="1";modScope=localStorage.modScope||""}catch{}
 const SHAPE={1:["M7 7h26v26H7z","M13 13h14v14H13z"],2:["M8 7h25v25l-7-7L13 38l-9-9 13-13z","M18 12h10v10z"],3:["M20 3l17 17-17 17L3 20z","M20 12l8 8-8 8-8-8z"],4:["M20 5l17 30H3z","M20 17l7.5 13h-15z"],5:["M20 4a16 16 0 100 32 16 16 0 000-32z","M20 12a8 8 0 100 16 8 8 0 000-16z"],6:["M14 4h12v10h10v12H26v10H14V26H4V14h10z","M17 13h6v4h4v6h-4v4h-6v-4h-4v-6h4z"]};
 const shape=(slot,cls="",dots=5)=>`<svg class="mod ${cls}" viewBox="0 0 40 40" aria-hidden="true"><path d="${SHAPE[slot][0]}"${dots===6?' style="stroke-width:4.4"':""}/><path class="in" d="${SHAPE[slot][1]}"/></svg>`;
@@ -86,8 +86,8 @@ const badge=m=>`<span class="gr gr-${m.grade.letter}">${m.grade.letter} ${Math.r
 const power=c=>c.relic?"Relique "+c.relic:"Équipement "+c.gear;
 const FEM={gris:"grise",vert:"verte",bleu:"bleue",violet:"violette",or:"or"},tint=m=>{const c=M.colors[m.tier-1];return m.slot===2||m.slot===6?FEM[c]:c};
 const modName=m=>`${M.slots[m.slot]} ${tint(m)}${m.dots===6?" Type VI":""}, ${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.set]}`;
-async function loadMods(){try{const r=await fetch("api/mods");if(!r.ok)throw 0;M=await r.json();X=null}catch{if(tab==="mods"&&!M)$("#main").innerHTML='<div class="note gap">Les modules n\'ont pas pu être lus. <button class="btn bare" data-tab="mods">Réessayer</button></div>';return}
-  if(tab==="mods"&&!$("#dlg").open){if(modTab==="sort"&&$("#result"))$("#result").innerHTML=result();else draw()}}
+async function loadMods(){try{const r=await fetch("api/mods");if(!r.ok)throw 0;M=await r.json();X=P=null}catch{if(tab==="mods"&&!M)$("#main").innerHTML='<div class="note gap">Les modules n\'ont pas pu être lus. <button class="btn bare" data-tab="mods">Réessayer</button></div>';return}
+  if(tab==="mods"&&!$("#dlg").open){if(modTab==="sort"&&$("#result"))findPlace();else draw()}}
 // ---------- Échanges ----------
 const swapQuery=()=>"api/swaps?"+[between?"between=1":"",breakSets?"sets=1":""].filter(Boolean).join("&");
 async function loadSwaps(){const q=swapQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==swapQuery())return;X=j;if(tab==="mods"&&modTab==="swap"&&!$("#dlg").open)$("#swaps").innerHTML=swapList()}catch{const e=$("#swaps");if(e)e.innerHTML='<div class="note">Les échanges n\'ont pas pu être calculés. <button class="btn bare" data-swaps>Réessayer</button></div>'}}
@@ -127,26 +127,32 @@ function judge(){
   const p=pick,v=p.speed===""?null:+p.speed,next=M.colors[p.tier];
   if(p.slot===2)return p.arrow==="5"?["keep","Garder",`Si au moins trois stats secondaires servent le même rôle, attaque ou survie. Sinon, vendez-la.`]:p.arrow==="54"?["keep","Garder les deux meilleures","Gardez les deux qui ont le plus de vitesse secondaire, vendez les autres."]:["sell","Vendre","Une flèche doit avoir la vitesse en stat principale."];
   if(v===null)return null;
-  const[low,high]=M.limits[p.tier];
+  const[low,high]=M.limits[p.dots===6?5:p.tier];
+  if(p.dots===6)return v>=high?next?["upgrade","Améliorer",`Il mérite des matériaux : améliorez-le en ${next}.`]:["keep","Équiper","Il est au maximum. Vous pouvez le calibrer si sa vitesse affiche (3) ou (4)."]:["keep","Équiper",v<=low?"Sa vitesse est basse : gardez-le en place seulement en attendant mieux.":"Équipez-le sans dépenser de matériaux."];
   if(v<=low)return["sell","Vendre",v?`Il faut au moins ${low+1} de vitesse en ${M.colors[p.tier-1]}.`:"Un module sans vitesse ne vaut pas la place."];
   if(v>=high)return["upgrade","Améliorer",`Montez-le au niveau 15, puis ${next?`améliorez-le en ${next}`:"passez-le en Type VI"}.`];
   return["keep","Garder",`Équipez-le ou gardez-le en réserve, sans dépenser de matériaux. Le seuil pour améliorer est ${high}.`]}
-function better(){
-  const p=pick,v=+p.speed||0;if(p.slot===2?p.arrow!=="5":!v)return[];
-  return chars().map(c=>{const m=c.mods.find(m=>m.slot===p.slot);
-    if(p.slot===2){if(m&&m.primary===5)return;return{id:c.id,c,m,gain:0}}
-    if(m&&(p.set&&m.set!==+p.set||p.primary&&m.primary!==+p.primary))return;
-    const gain=v-(m?m.speed:0);if(gain<=0)return;return{id:c.id,c,m,gain}}).filter(Boolean).sort((a,b)=>byFav(a,b)||(b.gain-a.gain)||(b.c.relic-a.c.relic))}
+let P=null,placeTimer;
+const placeQuery=()=>{const p=pick;return"api/place?"+new URLSearchParams({slot:p.slot,dots:p.dots,tier:p.tier,speed:p.speed||0,set:p.set||0,primary:p.slot===2?p.arrow:p.primary||0})};
+// Le serveur compare le module saisi à celui de chaque personnage, avec les mêmes poids que l'onglet Échanger.
+function findPlace(){clearTimeout(placeTimer);P=null;placeTimer=setTimeout(async()=>{const q=placeQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==placeQuery())return;P=j}catch{P=[];toast("Conseils non calculés, réessayez")}if($("#result"))$("#result").innerHTML=result()},250)}
 function result(){
-  const j=judge(),l=j?better():[],p=pick;if(!j)return `<div class="list"><div class="empty">Indiquez la vitesse secondaire.</div></div>`;
+  const p=pick,j=judge();if(!j)return `<div class="list"><div class="empty">Indiquez la vitesse secondaire.</div></div>`;
+  const known=p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot]),l=p.slot===2&&p.arrow==="0"?[]:(P||[]).filter(x=>scope()!=="fav"||x.favorite);
+  const say=x=>[x.sets.length?`Complète l'ensemble ${x.sets.map(k=>M.sets[k]).join(" et ")}`:"",x.lost.length?`Casse l'ensemble ${x.lost.map(k=>M.sets[k]).join(" et ")}`:""].filter(Boolean).join(". ");
+  const row=x=>{const d=(+p.speed||0)-(x.old?.speed||0);return `<div class="row">${shape(p.slot,x.old?"g"+x.old.tier:"g1",x.old?.dots||5)}<div class="t"><b>${esc(nameOf(x.id))}</b><small>${x.old?`Remplace : ${esc(brief(x.old))}, note ${x.old.grade.letter} ${Math.round(x.old.grade.score)}`:"Emplacement vide"}</small>${say(x)?`<span class="act">${esc(say(x))}</span>`:""}</div>${p.slot===2?"":`<div class="left"><strong>${plus(d)||"="}</strong><small>vitesse</small></div>`}</div>`};
+  const none=p.slot===2&&p.arrow==="0"?"":P===null?"Recherche des personnages…":scope()==="fav"&&!S.favorites.length?"Choisissez vos favoris, ou affichez tous les personnages.":"Aucun personnage n'y gagnerait.";
   return `<div class="verdict v-${j[0]}"><strong>${j[1]}</strong><p>${j[2]}</p></div>
-  ${l.length?`<div class="hrow" style="margin-top:24px"><h2>${j[0]==="sell"?"Peut dépanner":"Meilleur que l'actuel"}</h2></div><div class="list">${l.slice(0,8).map(({c,m,gain})=>`<div class="row">${m?shape(m.slot,"g"+m.tier,m.dots):shape(p.slot,"g1")}<div class="t"><b>${esc(c.name)}</b><small>${m?`Actuel : ${esc(modName(m))}`:"Emplacement vide"}</small></div>${p.slot===2?"":`<div class="left"><strong>+${gain}</strong><small>${m?`${m.speed} → ${p.speed}`:"vitesse"}</small></div>`}</div>`).join("")}</div>${p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot])?"":`<p class="hint">Précisez l'ensemble${PRIMARIES[p.slot]?" et la stat principale":""} pour ne comparer que des modules équivalents.</p>`}`:""}`}
+  ${l.length||none?`<div class="hrow" style="margin-top:24px"><h2>Où le mettre</h2></div>`:""}${l.length?`<div class="list swap" style="margin-top:0">${l.slice(0,8).map(row).join("")}</div>`:none?`<div class="list"><div class="empty">${none}</div></div>`:""}
+  ${known?"":`<p class="hint">Précisez l'ensemble${PRIMARIES[p.slot]?" et la stat principale":""} : sans eux, le conseil suppose qu'ils restent les mêmes que ceux du module remplacé.</p>`}`}
 function sorter(){
+  if(P===null)findPlace();
   const p=pick,opt=(list,v,all="Tous")=>`<option value="">${all}</option>`+list.map(([k,l])=>`<option value="${k}" ${String(v)===String(k)?"selected":""}>${esc(l)}</option>`).join("");
   return `<div class="sort"><div class="panel"><div class="field"><span>Emplacement</span><div class="pick6" role="radiogroup" aria-label="Emplacement">${[1,2,3,4,5,6].map(s=>`<label><input type="radio" name="p-slot" value="${s}" ${s===p.slot?"checked":""}>${shape(s)}${M.slots[s]}</label>`).join("")}</div></div>
+  <div class="field"><span>Type</span><div class="chips" role="radiogroup" aria-label="Type">${[[5,"V (5 points)"],[6,"VI (6 points)"]].map(([v,l])=>`<label><input type="radio" name="p-dots" value="${v}" ${v===p.dots?"checked":""}><span>${l}</span></label>`).join("")}</div>${p.dots===6?'<p class="hint">Réservé aux personnages à 7 étoiles et à l\'équipement 12 ou plus.</p>':""}</div>
   ${p.slot===2?`<div class="field"><span>Stat principale</span><div class="chips" role="radiogroup" aria-label="Stat principale">${[["5","Vitesse"],["54","Esquive des critiques"],["0","Autre"]].map(([v,l])=>`<label><input type="radio" name="p-arrow" value="${v}" ${v===p.arrow?"checked":""}><span>${l}</span></label>`).join("")}</div></div>`:`
   <div class="field"><span>Couleur</span><div class="chips" role="radiogroup" aria-label="Couleur">${M.colors.map((c,i)=>`<label class="col g${i+1}"><input type="radio" name="p-tier" value="${i+1}" ${i+1===p.tier?"checked":""}><span>${c[0].toUpperCase()+c.slice(1)}</span></label>`).join("")}</div></div>
-  <div class="field"><label for="p-speed">Vitesse secondaire, au niveau 12</label><div class="step"><button class="btn" data-sp="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" id="p-speed" min="0" max="31" value="${p.speed}" placeholder="0"><button class="btn" data-sp="1" aria-label="Plus">+</button></div></div>
+  <div class="field"><label for="p-speed">Vitesse secondaire${p.dots===6?"":", au niveau 12"}</label><div class="step"><button class="btn" data-sp="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" id="p-speed" min="0" max="31" value="${p.speed}" placeholder="0"><button class="btn" data-sp="1" aria-label="Plus">+</button></div></div>
   <div class="field"><label for="p-set">Ensemble (facultatif)</label><select id="p-set">${opt(Object.entries(M.sets),p.set)}</select></div>
   ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale (facultatif)</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary,"Toutes")}</select></div>`:""}`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
 function favForm(){
@@ -280,7 +286,7 @@ function form(cat,c){
     if(await send("custom",b,"Rappel enregistré"))$("#dlg").close()};
   $("#dlg").showModal()}
 
-$("#dlg").addEventListener("close",()=>{X=null;if(tab==="mods")draw()});
+$("#dlg").addEventListener("close",()=>{X=P=null;if(tab==="mods")draw()});
 const pickOrb=k=>{orb=orb===k?null:k;$("#dial").innerHTML=dial()};
 document.addEventListener("keydown",e=>{const g=e.target.closest?.("[data-orb]");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const k=g.dataset.orb;pickOrb(k);$(`[data-orb="${k}"]`)?.focus()}});
 document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]");if(g)return pickOrb(g.dataset.orb);const b=e.target.closest("button");if(!b)return;const d=b.dataset;
@@ -294,7 +300,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.favs!==undefined)favForm();
   else if(d.close!==undefined){$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}
-  else if(d.sp){const i=$("#p-speed");i.value=Math.min(31,Math.max(0,(+i.value||0)+ +d.sp));pick.speed=i.value;$("#result").innerHTML=result()}
+  else if(d.sp){const i=$("#p-speed");i.value=Math.min(31,Math.max(0,(+i.value||0)+ +d.sp));pick.speed=i.value;findPlace();$("#result").innerHTML=result()}
   else if(d.new)(d.new==="tw"||d.new==="tb"?phaseForm:form)(d.new);
   else if(d.edit){const c=S.customs.find(c=>c.id===d.edit);(c.kind==="phases"?phaseForm:form)(c.cat,c)}
   else if(d.reset)send("settings",{reset:d.reset},"Horaire enregistré");
@@ -306,14 +312,15 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.copy!==undefined){const t=$("#topic");try{await navigator.clipboard.writeText(t.value);toast("Sujet copié")}catch{t.select();document.execCommand("copy");toast("Sujet copié")}}
   else if(d.nobg!==undefined)send("background/delete",{},"Fond d'origine rétabli");
   else if(d.refresh!==undefined){b.disabled=true;toast("Lecture en cours…");await send("refresh",{});if(M)await loadMods();if(b.isConnected)b.disabled=false;toast(S.error?"Lecture incomplète":"Données à jour")}});
-document.addEventListener("input",e=>{if(e.target.id==="p-speed"){pick.speed=e.target.value===""?"":String(Math.min(31,Math.max(0,Math.floor(+e.target.value)||0)));$("#result").innerHTML=result();return}
+document.addEventListener("input",e=>{if(e.target.id==="p-speed"){pick.speed=e.target.value===""?"":String(Math.min(31,Math.max(0,Math.floor(+e.target.value)||0)));findPlace();$("#result").innerHTML=result();return}
   if(e.target.matches("#reset,#topic,#server,#token,#qon,#qfrom,#qto"))dirty=true});
 document.addEventListener("change",e=>{const t=e.target;if(t.name==="range"){range=+t.value;draw();return}
   if(t.name==="own"){own=t.value;orb=null;try{localStorage.own=own}catch{}draw();$(`[name=own][value=${own}]`)?.focus();return}
   if(t.name==="modtab"||t.name==="modscope"){if(t.name==="modtab")modTab=t.value;else modScope=t.value;more=false;try{localStorage.modTab2=modTab;localStorage.modScope=modScope}catch{}draw();$(`[name=${t.name}][value=${t.value}]`)?.focus();return}
   if(t.id==="between"||t.id==="breaksets"){between=$("#between").checked;breakSets=$("#breaksets").checked;more=false;try{localStorage.between=between?"1":"0"}catch{}loadSwaps();return}
-  if(t.name==="p-slot"){pick.slot=+t.value;pick.primary="";draw();$(`[name=p-slot][value="${t.value}"]`)?.focus();return}
-  if(t.name==="p-tier"||t.name==="p-arrow"||t.id==="p-set"||t.id==="p-primary"){const k=(t.name||t.id).slice(2);pick[k]=k==="tier"?+t.value:t.value;$("#result").innerHTML=result();return}
+  if(t.name==="p-dots"){pick.dots=+t.value;P=null;draw();$(`[name=p-dots][value="${t.value}"]`)?.focus();return}
+  if(t.name==="p-slot"){pick.slot=+t.value;pick.primary="";P=null;draw();$(`[name=p-slot][value="${t.value}"]`)?.focus();return}
+  if(t.name==="p-tier"||t.name==="p-arrow"||t.id==="p-set"||t.id==="p-primary"){const k=(t.name||t.id).slice(2);pick[k]=k==="tier"?+t.value:t.value;findPlace();$("#result").innerHTML=result();return}
   if(t.id==="bgfile"){const f=t.files[0];if(!f)return;toast("Envoi…");fetch("api/background",{method:"POST",headers:{"Content-Type":f.type},body:f}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);S=j;draw();toast("Image de fond enregistrée")}).catch(e=>toast(e.message));return}
   const box=t.closest("[data-rule]");if(!box||tab!=="settings")return;const on=k=>box.querySelector(`[data-r=${k}]`)?.checked||false;
   send("settings",{rules:{[box.dataset.rule]:{on:on("on"),start:on("start"),loud:on("loud"),ask:on("ask"),leads:[...box.querySelectorAll("[data-lead]:checked")].map(x=>+x.dataset.lead)}}},"Réglage enregistré")});

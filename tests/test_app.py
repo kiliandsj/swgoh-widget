@@ -269,6 +269,19 @@ class Echanges(unittest.TestCase):
         r = self.roster(unit(mine), unit(attack, "A", gear=8), unit([raw("152", primary=5)], "B", gear=8))
         self.assertIn(("VADER", "B", 2), self.moves(w.advise(r, ["VADER"], [], {}, [])))
 
+    def test_ou_mettre_un_type_vi(self):
+        r = self.roster(unit(self.full(10), gear=11), unit(self.full(10), "GRAND", gear=12), unit(self.full(10), "AUTRE", gear=13), {**unit(self.full(1), "ETOILES", gear=13), "currentRarity": 6})
+        mod = {"slot": 4, "set": 4, "dots": 6, "tier": 5, "level": 15, "primary": 16, "stats": [[5, 18, 1]]}
+        found = w.place(r, {"VADER", "GRAND"}, {}, [], mod)
+        self.assertEqual([x["id"] for x in found], ["GRAND", "AUTRE"])  # équipement 11 et 6 étoiles exclus, favori d'abord
+        self.assertEqual(found[0]["gain"], 10)
+        broken = w.place(r, {"GRAND"}, {}, [], {**mod, "set": 1, "stats": [[5, 40, 1]]})[0]
+        self.assertEqual((broken["id"], broken["lost"]), ("GRAND", []))  # six modules Vitesse : l'ensemble tient à cinq
+        self.assertEqual(w.place(r, {"GRAND"}, {}, [], {**mod, "stats": [[5, 5, 1]]}), [])
+        arrow = {**mod, "slot": 2, "primary": 5, "stats": []}
+        self.assertEqual(w.place(r, {"GRAND"}, {}, [], arrow)[0]["gain"], 2)
+        self.assertEqual(server.placement({"slot": ["4"], "speed": ["18"], "dots": ["6"]}), [])
+
     def test_type_vi(self):
         r = self.roster(unit(self.full(10), gear=11), unit(self.full(25, dots="6"), "FORT", gear=13))
         self.assertEqual(self.moves(w.advise(r, ["VADER"], ["FORT"], {}, [])), set())

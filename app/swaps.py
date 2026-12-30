@@ -10,6 +10,7 @@ EXTRA = 1 / 2.1     # valeur en vitesse d'un point de note : 1 de vitesse en vau
 WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
 KEEP_FAV = 1.9    # avance de plus s'il faut le prendre à un autre favori
+SIX = 2             # une stat principale de Type VI est plus forte : +2 de vitesse pour une flèche
 SIZES = {kind: size for kind, (_, size) in m.SETS.items()}
 
 
@@ -63,6 +64,7 @@ def note(mod, use, current):
     # Stats secondaires : poids de la note, modulé par ce que les meilleurs joueurs choisissent sur ce personnage.
     wanted = lambda stat: 0.4 + 1.2 * use["rolls"].get(stat, 0) if use else 1
     total = m.speed_of(mod) + EXTRA * sum(m.points(stat, value) * wanted(stat) for stat, value, _ in mod["stats"] if stat != m.SPEED)
+    total += SIX * (mod["dots"] == 6)
     if use:
         total += (ARROW if mod["slot"] == m.ARROW else PRIMARY) * use["primary"].get(mod["slot"], {}).get(mod["primary"], 0)
     elif mod["slot"] == m.ARROW:
@@ -115,6 +117,26 @@ def best_six(char, pool, use, taken_from, allow_break):
     held = count_sets(char["mods"])
     safe = lambda counts: allow_break or all(counts[k - 1] // SIZES[k] >= held[k - 1] // SIZES[k] for k in SIZES)
     return max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if safe(counts)), default=(0, ()))[1]
+
+
+def place(roster, favorites, meta, legends, mod):
+    """Où mettre un module saisi à la main. Les stats secondaires non saisies sont ignorées des deux côtés."""
+    bare = lambda x: {**x, "stats": [s for s in x["stats"] if s[0] == m.SPEED]}
+    out, legends = [], LEGENDS | set(legends)
+    for char in sorted(roster, key=lambda c: (c["id"] not in favorites, order(c, legends))):
+        if not (char["id"] in favorites or char["gear"] >= m.STRONG) or not fits(mod, char):
+            continue
+        use, old = profile(char["id"], meta), next((x for x in char["mods"] if x["slot"] == mod["slot"]), None)
+        new = {**mod, "primary": mod["primary"] or (old["primary"] if old else None), "set": mod["set"] or (old["set"] if old else 0)}
+        rest = [x for x in char["mods"] if x["slot"] != mod["slot"]]
+        before, after = count_sets(char["mods"]), count_sets([*rest, new])
+        lost = [k for k in SIZES if after[k - 1] // SIZES[k] < before[k - 1] // SIZES[k]]
+        done = [k for k in SIZES if after[k - 1] // SIZES[k] > before[k - 1] // SIZES[k]]
+        gain = note(bare(new), use, old) - (note(bare(old), use, old) if old else 0) + set_value(after, use) - set_value(before, use)
+        if gain >= 1:
+            out.append({"id": char["id"], "gain": round(gain, 1), "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)}, "lost": lost, "sets": done,
+                        "favorite": char["id"] in favorites, "legend": char["id"] in legends})
+    return sorted(out, key=lambda x: (not x["favorite"], -x["gain"]))
 
 
 def order(char, legends):
