@@ -50,17 +50,22 @@ def speed_of(mod):
     return next((value for stat, value, _ in mod["stats"] if stat == SPEED), 0)
 
 
-# Note approchée de celle de swgoh.gg, déduite de 42 modules notés sur le site :
+# Note approchée de celle de swgoh.gg, déduite de 78 modules notés sur le site :
 # (meilleur tirage en Type V, points pour ce tirage).
-WEIGHTS = {5: (6, 12), 55: (1.125, 3.4), 56: (2.25, 3.5), 48: (0.563, 2.2), 49: (1.7, 1.3), 53: (2.25, 0.9), 17: (2.25, 1.9),
-           18: (2.25, 0.5), 41: (45.6, 3.3), 42: (9.8, 0.6), 1: (428, 1.4), 28: (830, 1.3)}
-# Le seuil de SSS est supposé : aucun exemple. Les flèches n'ont presque jamais de vitesse secondaire, d'où une échelle à part.
-LETTERS = ((80, "SSS"), (66, "SS"), (64, "S"), (48.4, "A"), (30, "B"), (15.7, "C"), (0, "D"))
-ARROW_LETTERS = ((25, "B"), (18, "C"), (0, "D"))
+WEIGHTS = {5: (6, 12.8), 55: (1.125, 2.6), 56: (2.25, 1.9), 48: (0.563, 1.7), 49: (1.7, 1.2), 53: (2.25, 0), 17: (2.25, 1.3),
+           18: (2.25, 0.2), 41: (45.6, 2.3), 42: (9.8, 0.2), 1: (428, 0.6), 28: (830, 1.5)}
+SPEED_ARROW = 2  # une flèche à vitesse ne peut pas avoir de vitesse secondaire : le site compte double ses autres stats
+LETTERS = ((73, "SSS"), (66, "SS"), (60.5, "S"), (44, "A"), (29, "B"), (15.7, "C"), (0, "D"))
+ARROW_LETTERS = ((62, "SSS"), (55, "SS"), (46, "S"), (39, "A"), (25, "B"), (18, "C"), (0, "D"))
+
+
+def points(stat, value):
+    return value / WEIGHTS[stat][0] * WEIGHTS[stat][1] if stat in WEIGHTS else 0
 
 
 def grade(mod):
-    score = round(sum(value / WEIGHTS[stat][0] * WEIGHTS[stat][1] for stat, value, _ in mod["stats"] if stat in WEIGHTS), 1)
+    double = SPEED_ARROW if mod["slot"] == ARROW and mod["primary"] == SPEED else 1
+    score = round(double * sum(points(stat, value) for stat, value, _ in mod["stats"]), 1)
     scale = ARROW_LETTERS if mod["slot"] == ARROW else LETTERS
     return {"score": score, "letter": next(letter for low, letter in scale if score >= low)}
 

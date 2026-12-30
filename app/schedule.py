@@ -26,6 +26,7 @@ CATEGORIES = {
 }
 # Guerres et batailles : (nombre de phases, durée d'une phase en heures).
 FORMATS = {"tw": [(3, 24)], "tb": [(6, 24), (4, 36)]}
+TW_HOURS = [24, 23, 24]  # relevé en jeu : défense et attaque durent 47 h à elles deux
 TW_PHASES = ["inscription", "défense", "attaque"]
 # leads : minutes avant l'échéance. start : prévenir aussi au début. loud : passe outre les heures silencieuses.
 # ask : à la fin d'un événement de guilde, demander si le suivant est lancé.
@@ -185,6 +186,16 @@ def event_items(events, reset, tz):
             yield item("challenges", "challenges", "Défis", min(e["start"] for e in group), end, note=f"{count} défis, sim multiple" if count > 1 else group[0]["name"])
 
 
+def phase_times(c):
+    """(numéro, début, fin) de la phase saisie et des suivantes."""
+    hours = lambda n: TW_HOURS[n - 1] if c["cat"] == "tw" else c["hours"]
+    out, end = [(c["phase"], c["end"] - hours(c["phase"]) * HOUR, c["end"])], c["end"]
+    for n in range(c["phase"] + 1, c["count"] + 1):
+        out.append((n, end, end + hours(n) * HOUR))
+        end = out[-1][2]
+    return out
+
+
 def custom_items(customs, tz, lo, hi):
     for c in customs:
         base = {"custom": c["id"], "note": c.get("note", ""), "leads": c.get("leads")}
@@ -200,11 +211,9 @@ def custom_items(customs, tz, lo, hi):
                     break
                 start, end = start + step, end + step
         elif kind == "phases":
-            step = c["hours"] * HOUR
-            for n in range(c["phase"], c["count"] + 1):
-                end = c["end"] + (n - c["phase"]) * step
+            for n, start, end in phase_times(c):
                 name = TW_PHASES[n - 1] if cat == "tw" else f"phase {n} sur {c['count']}"
-                yield item(ident, cat, f"{title} : {name}", end - step, end, **base)
+                yield item(ident, cat, f"{title} : {name}", start, end, **base)
         elif kind == "hours":
             step = c["every"] * HOUR
             at = c["anchor"] + max(0, (lo - c["anchor"]) // step) * step
@@ -224,7 +233,7 @@ def finish(c):
     if c.get("cat") not in ("raid", "tw", "tb") or c.get("repeatDays"):
         return None
     if c["kind"] == "phases":
-        return c["end"] + (c["count"] - c["phase"]) * c["hours"] * HOUR
+        return phase_times(c)[-1][2]
     return c["end"] if c["kind"] == "once" else None
 
 

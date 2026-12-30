@@ -138,6 +138,9 @@ class Phases(unittest.TestCase):
     def test_guerre_et_geonosis(self):
         war = self.tb(cat="tw", title="Guerre de territoire", phase=1, count=3)
         self.assertEqual([i["title"].split(" : ")[1] for i in s.custom_items([war], TZ, self.NOW, self.NOW + s.DAY)], ["inscription", "défense", "attaque"])
+        found = [i["end"] for i in s.custom_items([war], TZ, self.NOW, self.NOW + s.DAY)]
+        self.assertEqual([b - a for a, b in zip(found, found[1:])], [23 * 3600, 24 * 3600])
+        self.assertEqual(s.finish(war), found[-1])
         self.assertEqual(s.finish(self.tb(phase=1, count=4, hours=36)) - at(2026, 12, 27, 19), 3 * 36 * 3600)
 
     def test_saisie_controlee(self):
@@ -226,10 +229,11 @@ class Notes(unittest.TestCase):
     def test_exemples_du_site(self):
         for note, letter, slot, stats in (
                 (24.7, "C", 3, [(1, 266), (56, 1.39), (5, 10), (28, 561)]), (38.0, "B", 5, [(42, 12), (55, 0.84), (28, 1392), (5, 15)]),
-                (10.9, "D", 2, [(48, 0.94), (55, 0.67), (28, 798), (18, 1.99)]), (54.1, "A", 6, [(42, 21), (5, 20), (56, 3.67), (49, 9.3)]),
+                (74.1, "SSS", 3, [(5, 26), (55, 3.04), (48, 4.02), (18, 4.47)]), (69.0, "SS", 3, [(41, 68), (55, 5.26), (42, 14), (5, 26)]),
+                (45.0, "A", 2, [(17, 4.52), (28, 2355), (48, 5.16), (42, 24)]), (10.9, "D", 2, [(48, 0.94), (55, 0.67), (28, 798), (18, 1.99)]), (54.1, "A", 6, [(42, 21), (5, 20), (56, 3.67), (49, 9.3)]),
                 (53.6, "A", 3, [(1, 820), (55, 1.24), (5, 22), (41, 86)]), (4.8, "D", 4, [(28, 531), (1, 580), (55, 1.24), (18, 2.21)])):
-            got = m.grade({"slot": slot, "stats": [[stat, value, 1] for stat, value in stats]})
-            self.assertEqual(got["letter"], letter); self.assertLess(abs(got["score"] - note), 6)
+            got = m.grade({"slot": slot, "primary": 5 if slot == 2 else 49, "stats": [[stat, value, 1] for stat, value in stats]})
+            self.assertEqual(got["letter"], letter); self.assertLess(abs(got["score"] - note), 5)
 
 
 class Echanges(unittest.TestCase):
@@ -283,6 +287,17 @@ class Echanges(unittest.TestCase):
         r = self.roster(unit(mine), unit(other, "PETIT", gear=8))
         self.assertEqual(self.moves(w.advise(r, ["VADER"], [], {}, [])), set())
         self.assertEqual(self.moves(w.advise(r, ["VADER"], [], meta, [])), {("VADER", "PETIT", 4)})
+
+    def test_meilleures_guildes_si_classement_vide(self):
+        old = server.comlink
+        answers = {"/getLeaderboard": {"player": []}, "/getGuildLeaderboard": {"leaderboard": [{"guild": [{"id": "g1"}]}]}, "/guild": {"guild": {"member": [{"playerId": f"m{n}"} for n in range(50)]}}}
+        server.comlink = lambda path, body, timeout=0: answers[path]
+        try:
+            self.assertEqual(len(server.best_players(0)), 50)
+            answers["/getLeaderboard"] = {"leaderboard": [{"player": [{"id": f"k{n}"} for n in range(50)]}]}
+            self.assertEqual(server.best_players(0)[0], "k0")
+        finally:
+            server.comlink = old
 
     def test_lecture_des_meilleurs_joueurs(self):
         old, calls = server.comlink, []

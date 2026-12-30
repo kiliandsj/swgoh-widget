@@ -6,7 +6,7 @@ LEGENDS = {"GLREY", "SUPREMELEADERKYLOREN", "GRANDMASTERLUKE", "SITHPALPATINE", 
 ENOUGH = 10       # exemples nécessaires pour croire l'usage d'un personnage
 PRIMARY = 15      # une stat principale idéale vaut 15 de vitesse
 ARROW = 30         # une flèche à vitesse en donne 30 : aucun bonus d'ensemble ne le compense
-EXTRA = 1.2       # un tirage de la stat secondaire la plus utile, hors vitesse
+EXTRA = 1 / 2.1     # valeur en vitesse d'un point de note : 1 de vitesse en vaut 2,1
 WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
 KEEP_FAV = 1.9    # avance de plus s'il faut le prendre à un autre favori
@@ -60,10 +60,11 @@ def summary(ident, meta):
 # ---------- Note ----------
 def note(mod, use, current):
     """Valeur d'un module sur un personnage, en points de vitesse."""
-    total = m.speed_of(mod)
+    # Stats secondaires : poids de la note, modulé par ce que les meilleurs joueurs choisissent sur ce personnage.
+    wanted = lambda stat: 0.4 + 1.2 * use["rolls"].get(stat, 0) if use else 1
+    total = m.speed_of(mod) + EXTRA * sum(m.points(stat, value) * wanted(stat) for stat, value, _ in mod["stats"] if stat != m.SPEED)
     if use:
         total += (ARROW if mod["slot"] == m.ARROW else PRIMARY) * use["primary"].get(mod["slot"], {}).get(mod["primary"], 0)
-        total += EXTRA * sum(rolls * use["rolls"].get(stat, 0) for stat, _, rolls in mod["stats"] if stat != m.SPEED)
     elif mod["slot"] == m.ARROW:
         total += ARROW * (mod["primary"] == m.SPEED)
     elif mod["slot"] not in (1, 3) and (current is None or mod["primary"] == current["primary"]):

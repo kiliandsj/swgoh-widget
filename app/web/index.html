@@ -96,12 +96,12 @@ const brief=m=>`${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.s
 function why(v,c){const p=c.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primary),l=[];
   if(p&&v.mod.primary!==v.old?.primary)l.push(`stat principale choisie par ${p[1]} % des meilleurs joueurs`);
   if(c.sets.includes(v.mod.set))l.push(`sert à compléter l'ensemble ${M.sets[v.mod.set]}`);
-  if(!l.length&&v.old&&v.mod.speed<=v.old.speed)l.push("stats secondaires plus utiles à ce personnage");
+  if(!l.length&&v.old&&v.mod.speed<=v.old.speed)l.push(v.mod.set!==v.old.set&&v.mod.grade.score<=v.old.grade.score?`permet de garder l'ensemble ${M.sets[v.mod.set]} complet`:"stats secondaires plus utiles à ce personnage");
   const t=l.join(", ");return t?`<span class="act">${esc(t[0].toUpperCase()+t.slice(1))}</span>`:""}
 function swapList(){
-  const u=X.usage,info=u.total?`Lecture des meilleurs joueurs en cours : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?`Usages de ${u.players} joueurs Kyber, lus ${when(u.at)}.`:"Les usages des meilleurs joueurs ne sont pas encore lus : seules la vitesse et la stat principale actuelle comptent.";
+  const u=X.usage,info=u.total?`Lecture des meilleurs joueurs en cours : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?`Usages de ${u.players} joueurs Kyber, lus ${when(u.at)}.`:"Les usages des meilleurs joueurs ne sont pas encore lus : le calcul se fait sans eux.";
   const none=!S.favorites.length?"Choisissez vos favoris : ce sont eux qui recevront les meilleurs modules.":!X.swaps.length?(X.available||between?"Aucun échange utile : vos favoris ont déjà les meilleurs modules disponibles.":"Votre réserve est vide. Équipez vos modules libres sur des personnages non favoris sous l'équipement 12, puis touchez Actualiser."):"";
-  return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}</p>${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
+  return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}${u.error&&!u.total?` Dernière lecture en échec : ${esc(u.error)}.`:""}</p>${u.total||u.at?"":`<button class="btn" data-usage>Lire les meilleurs joueurs</button>`}${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
   <p class="hint">${[c.legend?"Légende galactique":"",c.sets.length?`complète ${c.sets.map(s=>M.sets[s]).join(" et ")}`:"",c.lost.length?`casse ${c.lost.map(s=>M.sets[s]).join(" et ")}`:"",c.cost?`jusqu'à ${num(c.cost)} crédits`:""].filter(Boolean).join(" · ")}</p>
   <div class="list">${c.moves.map(v=>`<div class="row">${shape(v.slot,"g"+v.mod.tier,v.mod.dots)}<div class="t"><b>${M.slots[v.slot]} ${tint(v.mod)} de ${esc(nameOf(v.from))} ${badge(v.mod)}</b><small>${esc(brief(v.mod))}</small><small class="old">${v.old?`Remplace : ${esc(brief(v.old))}, note ${v.old.grade.letter} ${Math.round(v.old.grade.score)}`:"Emplacement vide"}</small>${why(v,c)}</div>${v.slot===2?"":`<div class="left"><strong>${plus(v.mod.speed-(v.old?.speed||0))||"="}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
   ${c.use?`<p class="hint">Meilleurs joueurs : ${c.use.sets.map(([s,p])=>`${M.sets[s]} ${p} %`).join(", ")}. Vitesse des modules : ${c.use.speed} en moyenne.</p>`:""}</section>`).join("")+rest(X.swaps)}`}
@@ -228,7 +228,8 @@ function draw(){if(!S)return;head();document.body.classList.toggle("own",!!S.bac
 
 const NAMES={raid:"Raid",tw:"Guerre de territoire",tb:"Bataille de territoire",custom:""};
 const TW=["Inscription","Défense","Attaque"],phaseName=(cat,n)=>cat==="tw"?TW[n-1]:"Phase "+n;
-function phaseNow(c){const h=c.hours*H,n=Math.min(c.count,c.phase+Math.max(0,Math.ceil((now()-c.end)/h)));return{n,name:phaseName(c.cat,n)+(c.cat==="tb"?" sur "+c.count:""),end:c.end+(n-c.phase)*h,over:c.end+(c.count-c.phase)*h}}
+const TWH=[24,23,24],phaseH=(cat,n,h)=>cat==="tw"?TWH[n-1]:h,restH=(cat,from,to,h)=>{let t=0;for(let n=from+1;n<=to;n++)t+=phaseH(cat,n,h);return t*H};
+function phaseNow(c){let n=c.phase,end=c.end;while(n<c.count&&end<=now()){n++;end+=phaseH(c.cat,n,c.hours)*H}return{n,name:phaseName(c.cat,n)+(c.cat==="tb"?" sur "+c.count:""),end,over:c.end+restH(c.cat,c.phase,c.count,c.hours)}}
 const leadsField=(cat,L)=>`<div class="field"><span>Me prévenir</span><label class="check"><input type="checkbox" id="f-def" ${L===null?"checked":""}>Comme dans les réglages (${ruleText(S.settings.rules[cat]).toLowerCase()})</label><div class="chips" id="f-leads">${[1440,360,180,60,30,15,0].map(m=>`<label><input type="checkbox" data-l="${m}" ${L?.includes(m)?"checked":""}><span>${lead(m)}</span></label>`).join("")}</div></div>`;
 // Guerre et bataille : la phase en cours et son temps restant suffisent.
 function phaseForm(cat,c){
@@ -242,7 +243,7 @@ function phaseForm(cat,c){
   const hours=()=>count===4?36:24,secs=()=>(+$("#f-h").value||0)*H+(+$("#f-m").value||0)*60;
   const phases=()=>{sel=Math.min(sel,count);$("#f-phase").innerHTML=Array.from({length:count},(_,i)=>`<label><input type="radio" name="phase" value="${i+1}" ${i+1===sel?"checked":""}><span>${cat==="tw"?TW[i]:i+1}</span></label>`).join("")};
   const sync=()=>{const s=secs();$("#f-leads").hidden=$("#f-def").checked;
-    $("#f-sum").textContent=!s?"Comme affiché dans le jeu.":s>hours()*H?`Une phase dure ${hours()} h au maximum.`:`${phaseName(cat,sel)} : fin ${when(now()+s)}.`+(sel<count?` ${phaseName(cat,count)} : fin ${when(now()+s+(count-sel)*hours()*H)}.`:"")};
+    $("#f-sum").textContent=!s?"Comme affiché dans le jeu.":s>hours()*H?`Une phase dure ${hours()} h au maximum.`:`${phaseName(cat,sel)} : fin ${when(now()+s)}.`+(sel<count?` ${phaseName(cat,count)} : fin ${when(now()+s+restH(cat,sel,count,hours()))}.`:"")};
   $("#dlg").onchange=e=>{if(e.target.id==="f-map"){count=+e.target.value;phases()}if(e.target.name==="phase")sel=+e.target.value;sync()};$("#dlg").oninput=sync;phases();sync();
   $("#dlg form").onsubmit=async e=>{e.preventDefault();const v=e.submitter?.value;if(v==="cancel")return $("#dlg").close();
     if(v==="delete"){if(await send("custom/delete",{id:c.id},"Rappel supprimé"))$("#dlg").close();return}
@@ -289,6 +290,7 @@ document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]
   else if(d.fav){const on=!fav(d.fav),l=$(".names-list");if(l){try{await call("favorite",{id:d.fav,on});b.setAttribute("aria-pressed",on)}catch(e){toast(e.message)}}else{X=null;await send("favorite",{id:d.fav,on},on?"Ajouté aux favoris":"Retiré des favoris")}}
   else if(d.stock){const on=!S.stock.includes(d.stock);try{await call("stock",{id:d.stock,on});b.setAttribute("aria-pressed",on)}catch(e){toast(e.message)}}
   else if(d.swaps!==undefined)loadSwaps();
+  else if(d.usage!==undefined){b.disabled=true;if(await send("usage",{},"Lecture lancée, comptez au moins 5 minutes"))setTimeout(loadSwaps,8000)}
   else if(d.favs!==undefined)favForm();
   else if(d.close!==undefined){$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}
@@ -315,7 +317,7 @@ document.addEventListener("change",e=>{const t=e.target;if(t.name==="range"){ran
   if(t.id==="bgfile"){const f=t.files[0];if(!f)return;toast("Envoi…");fetch("api/background",{method:"POST",headers:{"Content-Type":f.type},body:f}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);S=j;draw();toast("Image de fond enregistrée")}).catch(e=>toast(e.message));return}
   const box=t.closest("[data-rule]");if(!box||tab!=="settings")return;const on=k=>box.querySelector(`[data-r=${k}]`)?.checked||false;
   send("settings",{rules:{[box.dataset.rule]:{on:on("on"),start:on("start"),loud:on("loud"),ask:on("ask"),leads:[...box.querySelectorAll("[data-lead]:checked")].map(x=>+x.dataset.lead)}}},"Réglage enregistré")});
-async function poll(){if(document.hidden)return;try{await call("state");if(M&&S.modsAt>M.at)await loadMods();if(!dirty&&!$("#dlg").open&&tab!=="line"&&tab!=="mods"&&!(tab==="settings"&&$("main").contains(document.activeElement)))draw();else head()}catch{if(!S)$("#main").innerHTML='<div class="note">Le serveur ne répond pas. Vérifiez que Tailscale est actif.</div>'}}
+async function poll(){if(document.hidden)return;try{await call("state");if(M&&S.modsAt>M.at)await loadMods();else if(tab==="mods"&&modTab==="swap"&&X&&(X.usage.total||!X.usage.at)&&!$("#dlg").open)loadSwaps();if(!dirty&&!$("#dlg").open&&tab!=="line"&&tab!=="mods"&&!(tab==="settings"&&$("main").contains(document.activeElement)))draw();else head()}catch{if(!S)$("#main").innerHTML='<div class="note">Le serveur ne répond pas. Vérifiez que Tailscale est actif.</div>'}}
 document.addEventListener("visibilitychange",poll);setInterval(poll,30000);
 call("state").then(draw).catch(()=>poll());
 </script>

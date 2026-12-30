@@ -10,6 +10,7 @@ import time
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlparse
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
@@ -63,13 +64,17 @@ roster = json.loads(ROSTER.read_text()) if ROSTER.exists() else {"at": 0, "units
 
 # ---------- Comlink ----------
 usage = json.loads(USAGE.read_text()) if USAGE.exists() else {"at": 0, "players": 0, "units": {}}
-progress = {"read": 0, "total": 0}
+progress = {"read": 0, "total": 0, "error": ""}
+read_now = threading.Event()
 
 
 def comlink(path, body, timeout=90):
     request = Request(COMLINK + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
-    with urlopen(request, timeout=timeout) as response:
-        return json.load(response)
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            return json.load(response)
+    except HTTPError as error:
+        raise RuntimeError(f"{path} : erreur {error.code}, {error.read(200).decode(errors='replace').strip()}") from error
 
 
 def seconds(value):
@@ -264,15 +269,31 @@ def keep_fresh():
 LEAGUE, DIVISIONS = 100, (25, 20, 15, 10, 5)  # Kyber, divisions 1 à 5 : 50 joueurs chacune
 
 
+def best_players(pause):
+    """Classement Kyber ; à défaut, membres des cinq guildes les plus puissantes (le classement est vide entre deux saisons)."""
+    players, problem = [], ""
+    for division in DIVISIONS:
+        try:
+            board = comlink("/getLeaderboard", {"payload": {"leaderboardType": 6, "league": LEAGUE, "division": division}, "enums": False})
+            for part in [board, *(board.get("leaderboard") or [])]:
+                players += [p.get("id") or p.get("playerId") for p in part.get("player") or []]
+        except Exception as error:
+            problem = explain(error)
+        time.sleep(pause)
+    if len(set(players)) < 25:
+        log.warning("Classement Kyber vide ou illisible (%s) : lecture des meilleures guildes", problem or "aucun joueur")
+        board = comlink("/getGuildLeaderboard", {"payload": {"leaderboardId": [{"leaderboardType": 3, "monthOffset": 0}], "count": 5}, "enums": False})
+        for guild in [g for part in board.get("leaderboard") or [] for g in part.get("guild") or []][:5]:
+            found = comlink("/guild", {"payload": {"guildId": guild.get("id") or guild.get("guildId"), "includeRecentGuildActivityInfo": False}, "enums": False})
+            players += [p.get("playerId") for p in found.get("guild", found).get("member") or []]
+            time.sleep(pause)
+    return [p for p in dict.fromkeys(players) if p]
+
+
 def read_usage(pause=1):
     """Modules des meilleurs joueurs Kyber, un profil public par seconde. Seuls des totaux par personnage sont gardés."""
     global usage
-    players = []
-    for division in DIVISIONS:
-        board = comlink("/getLeaderboard", {"payload": {"leaderboardType": 6, "league": LEAGUE, "division": division}, "enums": False})
-        players += [p.get("id") or p.get("playerId") for p in board.get("player") or []]
-        time.sleep(pause)
-    players = [p for p in dict.fromkeys(players) if p]
+    players = best_players(pause)
     units, read, failed = {}, 0, 0
     progress.update(read=0, total=len(players))
     try:
@@ -304,13 +325,16 @@ def keep_usage():
     """Une lecture par semaine, après la première lecture réussie du profil. Nouvel essai une heure après un échec."""
     while True:
         wait = 60
-        if state["cache"]["at"] and time.time() - usage["at"] > 7 * s.DAY:
+        if read_now.is_set() or (state["cache"]["at"] and time.time() - usage["at"] > 7 * s.DAY):
+            read_now.clear()
+            progress["error"] = ""
             try:
                 read_usage()
             except Exception as error:
-                log.warning("Meilleurs joueurs : %s", explain(error))
+                progress["error"] = explain(error)[:300]
+                log.warning("Meilleurs joueurs : %s", progress["error"])
                 wait = s.HOUR
-        time.sleep(wait)
+        read_now.wait(wait)
 
 
 def loop(work, pause):
@@ -438,6 +462,8 @@ def act(path, body):
         return push("SWGOH", "Les notifications fonctionnent.")
     if path == "/api/refresh":
         return refresh()
+    if path == "/api/usage":
+        return read_now.set()
     with lock:
         if path == "/api/done":
             if body["done"]:
