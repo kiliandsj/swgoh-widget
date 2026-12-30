@@ -338,6 +338,17 @@ class Echanges(unittest.TestCase):
                 units, loose = m.swap(units, loose, f, [v["mod"]["id"] for v in mine["moves"]])
         self.assertEqual(w.advise(units, fav, {}, [], loose=loose)["swaps"], [])
 
+    def test_ensembles_complets(self):
+        two = lambda speed: [raw(f"{k}5{s}", speed=0 if s == 2 else speed, primary={2: 5, 4: 16, 5: 55, 6: 48}.get(s, 49)) for s, k in enumerate((1, 1, 3, 3, 7, 7), 1)]  # Santé, Défense, Pouvoir
+        r = self.roster(unit(two(3), "HEROS"), unit(self.full(14), "VITE", gear=8), unit(two(12), "AUTRE", gear=8))
+        def after(**kw):
+            now = {x["slot"]: x for x in r[0]["mods"]}
+            for v in w.advise(r, ["HEROS"], {}, [], **kw)["swaps"][0]["moves"]: now[v["slot"]] = v["mod"]
+            return w.count_sets(now.values())
+        self.assertEqual(w.in_sets(after(full=True)), 6)
+        self.assertGreaterEqual(after(full=True)[3], 4)  # l'ensemble a changé pour Vitesse
+        self.assertEqual(w.in_sets((1, 0, 0, 5, 0, 0, 0, 0)), 4)
+
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
         r = self.roster(unit(tag(self.full(10), "a"), "UN"), unit(tag(self.full(8), "b"), "DEUX"), unit(tag(self.full(20), "c"), "PETIT", gear=8))

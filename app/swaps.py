@@ -112,11 +112,16 @@ def count_sets(mods):
     return tuple(sum(x["set"] == kind for x in mods) for kind in range(1, 9))
 
 
+def in_sets(counts):
+    """Nombre de modules qui servent à un ensemble complet."""
+    return sum(counts[kind - 1] // size * size for kind, size in SIZES.items())
+
+
 def fits(mod, char):
     return mod["dots"] < 6 or (char["gear"] >= m.STRONG and char["stars"] == 7)
 
 
-def best_six(char, pool, worth, use, mine, later, allow_break):
+def best_six(char, pool, worth, use, mine, later, full):
     """Meilleure combinaison de six modules, ensembles compris (programmation dynamique sur le nombre de pièces par ensemble).
     pool : modules disponibles ; worth : leur valeur pour ce personnage ; mine : les siens ; later : ceux de favoris moins importants."""
     best = {}
@@ -135,9 +140,9 @@ def best_six(char, pool, worth, use, mine, later, allow_break):
                 if new not in after or total + value > after[new][0]:
                     after[new] = (total + value, keys + (key,))
         states = after
-    held = count_sets(pool[k] for k in mine)
-    safe = lambda counts: allow_break or all(counts[k - 1] // SIZES[k] >= held[k - 1] // SIZES[k] for k in SIZES)
-    return set(max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if safe(counts)), default=(0, ()))[1])
+    # full : le plus possible de modules dans un ensemble complet (les six en général), quel que soit l'ensemble.
+    most = max((in_sets(c) for c in states), default=0) if full else 0
+    return set(max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if in_sets(counts) >= most), default=(0, ()))[1])
 
 
 def place(roster, favorites, meta, legends, mod, goals={}):
@@ -191,7 +196,7 @@ def automatic(roster, favorites, legends, meta={}):
     return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends, meta)) + [f for f in favorites if f not in chars]
 
 
-def advise(roster, favorites, meta, legends, allow_break=False, goals={}, loose=()):
+def advise(roster, favorites, meta, legends, full=False, goals={}, loose=()):
     """favorites : du plus important au moins important. Comme dans Mods Optimizer, le premier choisit parmi tous les modules,
     y compris ceux des favoris suivants, puis le deuxième parmi ce qui reste, et ainsi de suite.
     On recalcule jusqu'à ce que les modules abandonnés ne changent plus : faire les échanges dans l'ordre n'en fait pas apparaître d'autres."""
@@ -218,7 +223,7 @@ def advise(roster, favorites, meta, legends, allow_break=False, goals={}, loose=
             mine = start[ident] - taken
             later = set().union(*(start[c["id"]] for c in ranked[rank + 1:])) - released
             pool = {k: mods[k] for k in sorted((free | released | later | mine) - taken)}
-            held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, allow_break)
+            held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, full)
             taken |= held[ident]
         left = set().union(*(start[i] - held[i] for i in held))
         if left == released:
