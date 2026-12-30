@@ -61,6 +61,7 @@ def save():
 DATA.mkdir(parents=True, exist_ok=True)
 state = load()
 roster = json.loads(ROSTER.read_text()) if ROSTER.exists() else {"at": 0, "units": []}
+roster.setdefault("loose", [])
 
 
 # ---------- Comlink ----------
@@ -170,10 +171,16 @@ def explain(error):
 def keep_roster(units):
     global roster
     with lock:
-        roster = {"at": int(time.time()), "units": units}
-        temp = ROSTER.with_suffix(".tmp")
-        temp.write_text(json.dumps(roster))
-        temp.replace(ROSTER)
+        if not units and roster["units"]:  # réponse vide du jeu : tous les modules passeraient pour retirés
+            raise RuntimeError("profil reçu sans personnages")
+        roster = {"at": int(time.time()), "units": units, "loose": m.loosened(roster["units"], units, roster["loose"])}
+        save_roster()
+
+
+def save_roster():
+    temp = ROSTER.with_suffix(".tmp")
+    temp.write_text(json.dumps(roster))
+    temp.replace(ROSTER)
 
 
 def refresh():
@@ -419,7 +426,8 @@ def modules():
 def exchanges(query):
     with lock:
         units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
-    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query, goals)
+        loose = list(roster["loose"])
+    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query, goals, loose)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
@@ -543,6 +551,9 @@ def act(path, body):
             state["goals"].pop(ident, None)
             if goal in w.GOALS:
                 state["goals"][ident] = goal
+        elif path == "/api/loose/delete":  # module vendu ; sans identifiant : tout l'inventaire retenu
+            roster["loose"] = [x for x in roster["loose"] if body.get("id") and x["id"] != body["id"]]
+            save_roster()
         elif path == "/api/portrait/delete":  # sans identifiant : toutes les vignettes
             for ident in [str(body["id"])] if body.get("id") else list(portraits()):
                 if ident_ok(ident):

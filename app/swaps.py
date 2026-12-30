@@ -192,12 +192,13 @@ def automatic(roster, favorites, legends, meta={}):
     return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends, meta)) + [f for f in favorites if f not in chars]
 
 
-def advise(roster, favorites, meta, legends, between=False, allow_break=False, goals={}):
+def advise(roster, favorites, meta, legends, between=False, allow_break=False, goals={}, loose=()):
     """favorites : du plus important au moins important. Chacun choisit parmi ce que les précédents ont laissé."""
     chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
     ranked = [chars[f] for f in favorites if f in chars]
     reserve = [c for c in roster if c["id"] not in favorites]
     free = {(c["id"], x["slot"]): x for c in reserve for x in c["mods"]}
+    free |= {("", x["slot"], x["id"]): {**x, "cost": 0} for x in loose}  # inventaire : aucun propriétaire, rien à payer pour les retirer
     own = {c["id"]: {(c["id"], x["slot"]): x for x in c["mods"]} for c in ranked}
     out = []
     for rank, char in enumerate(ranked):
@@ -227,4 +228,4 @@ def advise(roster, favorites, meta, legends, between=False, allow_break=False, g
             out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: -x["gain"]),
                         "gain": round(sum(x["gain"] for x in moves) + extra, 1), "speed": sum(x["mod"]["speed"] - (x["old"]["speed"] if x["old"] else 0) for x in moves),
                         "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": summary(char["id"], meta)})
-    return {"swaps": out, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve)}
+    return {"swaps": out, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}

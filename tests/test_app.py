@@ -291,6 +291,29 @@ class Echanges(unittest.TestCase):
             mod = {"slot": 1, "set": 4, "dots": 5, "tier": 5, "level": 15, "primary": 49, "stats": [[5, 25, 1]]}
             self.assertEqual([x["id"] for x in w.place(r, favorites, {}, [], mod)["found"]][:2], favorites)  # priorité avant gain
 
+    def test_inventaire_retenu(self):
+        def tagged(mods, tag): return [{**x, "id": f"{tag}{k}"} for k, x in enumerate(mods)]
+        good = tagged(self.full(10), "p"); good[0] = {**raw("451", speed=22), "id": "rapide"}
+        hero = unit(tagged(self.full(10), "h"), "HEROS")
+        before = self.roster(hero, unit(good, "PETIT", gear=8)); after = self.roster(hero, unit(good[1:], "PETIT", gear=8))
+        loose = m.loosened(before, after, [])
+        self.assertEqual([x["id"] for x in loose], ["rapide"])
+        self.assertEqual([x["id"] for x in m.loosened(after, after, loose)], ["rapide"])  # retenu aux lectures suivantes
+        swap = w.advise(after, ["HEROS"], {}, [], loose=loose)["swaps"][0]["moves"]
+        self.assertEqual([(v["from"], v["mod"]["id"]) for v in swap], [("", "rapide")])
+        self.assertEqual(self.moves(w.advise(after, ["HEROS"], {}, [])), set())  # sans mémoire, il serait perdu
+        self.assertEqual(m.loosened(after, self.roster(unit([good[0]], "HEROS")), loose)[0]["id"] == "rapide", False)
+        twin = [{**loose[0], "id": "b", "stats": [[5, 25, 1]]}, *loose]  # deux modules du même emplacement
+        self.assertEqual([v["mod"]["id"] for v in w.advise(after, ["HEROS"], {}, [], loose=twin)["swaps"][0]["moves"]], ["b"])
+        saved = server.roster
+        try:
+            server.roster = {"at": 1, "units": before, "loose": []}
+            server.keep_roster(after); self.assertEqual([x["id"] for x in server.roster["loose"]], ["rapide"])
+            with self.assertRaises(RuntimeError): server.keep_roster([])
+            server.state = server.defaults(); server.act("/api/loose/delete", {"id": "rapide"}); self.assertEqual(server.roster["loose"], [])
+        finally:
+            server.roster = saved
+
     def test_classement_conseille(self):
         use = lambda speed, arrow, sets, n=100: {"n": n, "speed": speed * n, "primary": {"2": {"5": round(arrow * n)}}, "sets": {"4": round(sets * n)}, "rolls": {}}
         meta = {"REVAN": use(110, 0.95, 0.9), "SOLDAT": use(70, 0.3, 0.1), "GLREY": use(60, 1, 0), "RARE": use(150, 1, 1, n=3)}

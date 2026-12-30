@@ -30,7 +30,7 @@ def amount(stat):
 
 def read_mod(raw):
     kind, primary = raw["definitionId"], raw["primaryStat"]["stat"]
-    return {"set": int(kind[0]), "dots": int(kind[1]), "slot": int(kind[2]), "tier": raw["tier"], "level": raw["level"],
+    return {"id": raw.get("id") or "", "set": int(kind[0]), "dots": int(kind[1]), "slot": int(kind[2]), "tier": raw["tier"], "level": raw["level"],
             "tries": raw.get("rerolledCount") or 0, "cost": int((raw.get("removeCost") or {}).get("quantity") or 0), "primary": primary["unitStatId"],
             "stats": [[s["stat"]["unitStatId"], amount(s["stat"]), s.get("statRolls") or 1] for s in raw.get("secondaryStat") or []]}
 
@@ -48,6 +48,13 @@ def read_roster(units):
 
 def speed_of(mod):
     return next((value for stat, value, _ in mod["stats"] if stat == SPEED), 0)
+
+
+def loosened(old, new, loose):
+    """Modules vus équipés puis retirés : le jeu ne les transmet plus, on garde leur dernier état connu."""
+    worn = {x["id"] for c in new for x in c["mods"]}
+    known = {x["id"]: x for x in [*loose, *(x for c in old for x in c["mods"])] if x.get("id") and x["dots"] >= 5}
+    return [x for ident, x in known.items() if ident not in worn]
 
 
 # Note approchée de celle de swgoh.gg, déduite de 78 modules notés sur le site :
