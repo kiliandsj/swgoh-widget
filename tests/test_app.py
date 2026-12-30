@@ -361,6 +361,11 @@ class Echanges(unittest.TestCase):
         self.assertTrue("want" not in near or near["want"]["speed"] < 0)
         self.assertNotIn("want", w.advise(self.roster(unit(self.full(10), "HEROS")), ["HEROS"], meta, [])["kyber"]["HEROS"])
 
+    def test_reglage_ensembles(self):
+        server.state = {**server.defaults(), "fullSets": True}  # ancien réglage, coché d'office : ignoré
+        self.assertFalse(server.view()["fullSets"])
+        server.act("/api/sets", {"on": True}); self.assertTrue(server.view()["fullSets"])
+
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
         r = self.roster(unit(tag(self.full(10), "a"), "UN"), unit(tag(self.full(8), "b"), "DEUX"), unit(tag(self.full(20), "c"), "PETIT", gear=8))
