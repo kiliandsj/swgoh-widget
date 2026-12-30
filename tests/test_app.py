@@ -255,7 +255,9 @@ class Echanges(unittest.TestCase):
         strong = unit(self.full(20), "FORT", gear=13)
         r = self.roster(unit(self.full(10)), strong)
         self.assertEqual(len(self.moves(w.advise(r, ["VADER"], {}, []))), 5)  # tout non favori est dans la réserve ; la flèche n'apporte rien
-        self.assertEqual(self.moves(w.advise(r, ["VADER", "FORT"], {}, [])), set())
+        both = self.moves(w.advise(r, ["VADER", "FORT"], {}, []))  # le premier se sert chez le second, qui reprend les anciens
+        self.assertEqual(both, {(a, b, slot) for a, b in (("VADER", "FORT"), ("FORT", "VADER")) for slot in (1, 3, 4, 5, 6)})
+        self.assertEqual(self.moves(w.advise(r, ["FORT", "VADER"], {}, [])), set())
 
     def test_ensemble_actif_protege(self):
         mine, other = self.full(10), self.full(13, kind="8")
@@ -313,6 +315,28 @@ class Echanges(unittest.TestCase):
             server.state = server.defaults(); server.act("/api/loose/delete", {"id": "rapide"}); self.assertEqual(server.roster["loose"], [])
         finally:
             server.roster = saved
+
+    def test_vitesse_deja_au_maximum(self):
+        stats = [(48, 1, 1), (55, 1, 1), (49, 1, 1)]
+        step = lambda rolls, **kw: m.next_step(m.read_mod(raw("453", speed=22, rolls=rolls, extra=stats, **kw)), 13)
+        self.assertEqual(step(5, tier=2)["kind"], "extra")
+        self.assertEqual((step(3, tier=2)["kind"], step(3, tier=2)["odds"]), ("slice", 4))
+        self.assertEqual(step(5, tier=5), {"kind": "slice", "text": "Passer en Type VI"})  # +1 de vitesse garanti
+
+    def test_plan_complet(self):
+        """Faire tous les échanges conseillés, dans l'ordre, ne doit en faire apparaître aucun autre."""
+        import random
+        dice = random.Random(5)
+        def six(name): return [{**raw(f"{dice.choice([1, 4, 7])}5{s}", primary=5 if s == 2 else 48, speed=0 if s == 2 else dice.randint(0, 25)), "id": f"{name}{s}"} for s in range(1, 7)]
+        r = self.roster(*(unit(six(f"n{k}-"), f"P{k}") for k in range(24)))
+        fav, units, loose = [f"P{k}" for k in range(8)], r, []
+        for n, f in enumerate(fav):
+            plan = w.advise(units, fav, {}, [], loose=loose)["swaps"]
+            self.assertFalse({x["id"] for x in plan} & set(fav[:n]))  # un personnage terminé n'est jamais rouvert
+            mine = next((x for x in plan if x["id"] == f), None)
+            if mine:
+                units, loose = m.swap(units, loose, f, [v["mod"]["id"] for v in mine["moves"]])
+        self.assertEqual(w.advise(units, fav, {}, [], loose=loose)["swaps"], [])
 
     def test_echange_fait(self):
         tag = lambda mods, name: [{**x, "id": f"{name}{k}"} for k, x in enumerate(mods, 1)]
@@ -389,7 +413,7 @@ class Echanges(unittest.TestCase):
     def test_entre_favoris_la_legende_passe_d_abord(self):
         r = self.roster(unit(self.full(20), "PETIT", relic=9), unit(self.full(5), "GLREY", relic=3))
         self.assertEqual(self.moves(w.advise(r, ["PETIT", "GLREY"], {}, [])), set())
-        found = self.moves(w.advise(r, w.automatic(r, ["PETIT", "GLREY"], []), {}, [], between=True))
+        found = self.moves(w.advise(r, w.automatic(r, ["PETIT", "GLREY"], []), {}, []))
         self.assertIn(("GLREY", "PETIT", 1), found); self.assertIn(("PETIT", "GLREY", 1), found)
 
     def test_usages_changent_le_choix(self):

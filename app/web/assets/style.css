@@ -122,7 +122,7 @@ button.card:hover{border-color:var(--soft)}button.card:active{transform:scale(.9
 .hero{display:flex;align-items:center;gap:18px;margin:20px 0}.hero h2{font-size:31px}.hero p{margin:5px 0 0;color:var(--soft)}.hero .big{position:relative;border:0;background:none;padding:0;flex:none}.hero .face{--s:124px}
 .cam{position:absolute;right:2px;bottom:2px;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:var(--dark)}.cam .ic{width:18px;height:18px}
 .sheet .row{align-items:flex-start;padding-block:14px}.sheet .row .t small,button.row .t small{display:block}.sheet .mod.none{--g:var(--late);stroke-dasharray:3 3}
-.kd{display:block;font-weight:600;font-size:15px;line-height:1.2;margin-bottom:3px;color:var(--soft)}.act-swap .kd{color:var(--me)}.act-up .kd{color:#5fd08a}.act-bad .kd{color:var(--late)}.act-ok .mod,.act-ok .t{opacity:.72}
+.kd{display:block;font-weight:600;font-size:15px;line-height:1.2;margin-bottom:3px;color:var(--soft)}.act-swap .kd{color:var(--me)}.act-up .kd,.act-done .kd{color:#5fd08a}.act-bad .kd{color:var(--late)}.act-ok .mod,.act-ok .t{opacity:.72}
 button.row{width:100%;border:0;border-top:1px solid var(--line);background:none;text-align:left}button.row:first-child{border-top:0}button.row:hover{background:#1a273699}button.row .mod{width:30px;height:30px}
 .sheet .left .tick{margin:4px 0 -6px auto}.done-all{margin-top:12px}
 .btn.gone{padding:4px 0;min-height:40px;font-size:15px;font-weight:500}.face i .ic{width:calc(var(--s)*.5);height:calc(var(--s)*.5)}

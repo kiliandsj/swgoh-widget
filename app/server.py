@@ -168,12 +168,15 @@ def explain(error):
     return str(error)
 
 
-def keep_roster(units):
+def keep_roster(units, since=float("inf"), same=True):
+    """since : début de la lecture. same : même compte qu'à la lecture précédente."""
     global roster
     with lock:
+        if roster.get("swapped", 0) >= since:  # échange coché pendant la lecture : elle est déjà dépassée
+            return
         if not units and roster["units"]:  # réponse vide du jeu : tous les modules passeraient pour retirés
             raise RuntimeError("profil reçu sans personnages")
-        roster = {"at": int(time.time()), "units": units, "loose": m.loosened(roster["units"], units, roster["loose"])}
+        roster = {"at": int(time.time()), "units": units, "loose": m.loosened(roster["units"], units, roster["loose"]) if same else []}
         save_roster()
 
 
@@ -189,8 +192,9 @@ def refresh():
         cache = dict(state["cache"])
     new, errors = {}, []
     try:
+        since = time.time()
         units, new["player"] = read_player()
-        keep_roster(units)
+        keep_roster(units, since, cache["player"].get("id", new["player"]["id"]) == new["player"]["id"])
         new["guild"] = read_guild(new["player"])
     except Exception as error:
         errors.append(f"Profil et guilde : {explain(error)}")
@@ -427,7 +431,7 @@ def exchanges(query):
     with lock:
         units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
         loose = list(roster["loose"])
-    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query, goals, loose)
+    found = w.advise(units, ranked, usage["units"], legends, "sets" in query, goals, loose)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
@@ -553,6 +557,7 @@ def act(path, body):
                 state["goals"][ident] = goal
         elif path == "/api/swapped":  # la prochaine lecture du jeu rétablit la réalité en cas d'erreur
             roster["units"], roster["loose"] = m.swap(roster["units"], roster["loose"], str(body["to"]), [str(i) for i in body["mods"]])
+            roster["swapped"] = time.time()
             roster["at"] += 1  # les autres appareils rechargent leurs modules
             save_roster()
         elif path == "/api/loose/delete":  # module vendu ; sans identifiant : tout l'inventaire retenu

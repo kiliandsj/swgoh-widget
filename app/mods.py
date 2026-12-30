@@ -117,6 +117,23 @@ def upgrade(mod, gear):
     return None
 
 
+MAX_ROLLS = 5  # tirages au maximum sur une même stat secondaire
+
+
+def next_step(mod, gear):
+    """Étape conseillée, avec la chance d'ajouter de la vitesse. « extra » : la vitesse est déjà au maximum, l'étape ne sert qu'aux autres stats."""
+    step = upgrade(mod, gear)
+    if not step:
+        return None
+    kind, text = step
+    rolls = {stat: r for stat, _, r in mod["stats"]}
+    if kind != "slice" or mod["dots"] == 5 and mod["tier"] == 5:
+        return {"kind": kind, "text": text}
+    if rolls.get(SPEED, 0) >= MAX_ROLLS:
+        return {"kind": "extra", "text": text}
+    return {"kind": kind, "text": text, "odds": sum(r < MAX_ROLLS for r in rolls.values()) if len(rolls) == 4 else 0}
+
+
 def problems(char):
     """Points faibles d'un personnage : [poids, emplacement ou 0, texte]."""
     found, by_slot = [], {m["slot"]: m for m in char["mods"]}
@@ -150,8 +167,7 @@ def analyse(roster, names):
     for char in roster:
         mods = []
         for mod in char["mods"]:
-            step = upgrade(mod, char["gear"])
-            mods.append({**mod, "speed": speed_of(mod), "grade": grade(mod), "step": step and {"kind": step[0], "text": step[1]}})
+            mods.append({**mod, "speed": speed_of(mod), "grade": grade(mod), "step": next_step(mod, char["gear"])})
         issues = problems(char)
         out.append({"id": char["id"], "name": names.get(char["id"]) or char["id"].replace("_", " ").capitalize(), "gear": char["gear"],
                     "relic": char["relic"], "main": char["gear"] >= STRONG, "score": round(sum(x["grade"]["score"] for x in mods) / len(mods)) if mods else None, "mods": mods, "issues": issues, "weight": sum(i[0] for i in issues)})

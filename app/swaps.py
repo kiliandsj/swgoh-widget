@@ -11,6 +11,7 @@ WORTH = {2: 6, 4: 15}  # ensemble complet le plus utilisé, selon sa taille
 KEEP = 0.9        # avance du module déjà en place : un échange doit rapporter au moins 1
 KEEP_FAV = 1.9    # avance de plus s'il faut le prendre à un autre favori
 SIX = 2             # une stat principale de Type VI est plus forte : +2 de vitesse pour une flèche
+PASSES = 12  # tours de calcul au maximum ; quelques-uns suffisent
 SIZES = {kind: size for kind, (_, size) in m.SETS.items()}
 
 
@@ -107,6 +108,7 @@ def set_value(counts, use):
 
 
 def count_sets(mods):
+    mods = list(mods)
     return tuple(sum(x["set"] == kind for x in mods) for kind in range(1, 9))
 
 
@@ -114,21 +116,18 @@ def fits(mod, char):
     return mod["dots"] < 6 or (char["gear"] >= m.STRONG and char["stars"] == 7)
 
 
-def best_six(char, pool, use, taken_from, allow_break):
-    """Meilleure combinaison de six modules, ensembles compris (programmation dynamique sur le nombre de pièces par ensemble)."""
-    now = {x["slot"]: x for x in char["mods"]}
-    states = {(0,) * 8: (0.0, ())}
-    for slot in m.SLOTS:
-        options = {}
-        for key, mod in pool.items():
-            if mod["slot"] != slot or not fits(mod, char):
-                continue
-            owner = key[0]
-            value = note(mod, use, now.get(slot)) + (KEEP + KEEP_FAV if owner == char["id"] else 0 if owner in taken_from else KEEP_FAV)
-            if mod["set"] not in options or value > options[mod["set"]][0]:
-                options[mod["set"]] = (value, key)
-        if not options:
+def best_six(char, pool, worth, use, mine, later, allow_break):
+    """Meilleure combinaison de six modules, ensembles compris (programmation dynamique sur le nombre de pièces par ensemble).
+    pool : modules disponibles ; worth : leur valeur pour ce personnage ; mine : les siens ; later : ceux de favoris moins importants."""
+    best = {}
+    for key, mod in pool.items():
+        if not fits(mod, char):
             continue
+        value, options = worth(key) + (KEEP + KEEP_FAV if key in mine else 0 if key in later else KEEP_FAV), best.setdefault(key[1], {})
+        if mod["set"] not in options or (value, key) > options[mod["set"]]:
+            options[mod["set"]] = (value, key)
+    states = {(0,) * 8: (0.0, ())}
+    for options in best.values():
         after = {}
         for counts, (total, keys) in states.items():
             for kind, (value, key) in options.items():
@@ -136,9 +135,9 @@ def best_six(char, pool, use, taken_from, allow_break):
                 if new not in after or total + value > after[new][0]:
                     after[new] = (total + value, keys + (key,))
         states = after
-    held = count_sets(char["mods"])
+    held = count_sets(pool[k] for k in mine)
     safe = lambda counts: allow_break or all(counts[k - 1] // SIZES[k] >= held[k - 1] // SIZES[k] for k in SIZES)
-    return max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if safe(counts)), default=(0, ()))[1]
+    return set(max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if safe(counts)), default=(0, ()))[1])
 
 
 def place(roster, favorites, meta, legends, mod, goals={}):
@@ -192,40 +191,53 @@ def automatic(roster, favorites, legends, meta={}):
     return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends, meta)) + [f for f in favorites if f not in chars]
 
 
-def advise(roster, favorites, meta, legends, between=False, allow_break=False, goals={}, loose=()):
-    """favorites : du plus important au moins important. Chacun choisit parmi ce que les précédents ont laissé."""
+def advise(roster, favorites, meta, legends, allow_break=False, goals={}, loose=()):
+    """favorites : du plus important au moins important. Comme dans Mods Optimizer, le premier choisit parmi tous les modules,
+    y compris ceux des favoris suivants, puis le deuxième parmi ce qui reste, et ainsi de suite.
+    On recalcule jusqu'à ce que les modules abandonnés ne changent plus : faire les échanges dans l'ordre n'en fait pas apparaître d'autres."""
     chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
     ranked = [chars[f] for f in favorites if f in chars]
     reserve = [c for c in roster if c["id"] not in favorites]
-    free = {(c["id"], x["slot"]): x for c in reserve for x in c["mods"]}
-    free |= {("", x["slot"], x["id"]): {**x, "cost": 0} for x in loose}  # inventaire : aucun propriétaire, rien à payer pour les retirer
-    own = {c["id"]: {(c["id"], x["slot"]): x for x in c["mods"]} for c in ranked}
+    mods = {(c["id"], x["slot"]): x for c in roster for x in c["mods"]}
+    mods |= {("", x["slot"], x["id"]): {**x, "cost": 0} for x in loose}  # inventaire : aucun propriétaire, rien à payer pour les retirer
+    start = {c["id"]: {(c["id"], x["slot"]) for x in c["mods"]} for c in ranked}
+    free = set(mods) - set().union(*start.values())
+    uses = {c["id"]: aim(profile(c["id"], meta), goals.get(c["id"])) for c in ranked}
+    notes = {}
+
+    def worth(char, key):
+        if (char["id"], key) not in notes:
+            notes[char["id"], key] = note(mods[key], uses[char["id"]], mods.get((char["id"], key[1])))
+        return notes[char["id"], key]
+
+    released = set()  # modules que les favoris abandonnent : ils ne coûtent plus rien à prendre
+    for _ in range(PASSES):
+        held, taken = {}, set()
+        for rank, char in enumerate(ranked):
+            ident = char["id"]
+            mine = start[ident] - taken
+            later = set().union(*(start[c["id"]] for c in ranked[rank + 1:])) - released
+            pool = {k: mods[k] for k in sorted((free | released | later | mine) - taken)}
+            held[ident] = best_six(char, pool, lambda k: worth(char, k), uses[ident], mine, later, allow_break)
+            taken |= held[ident]
+        left = set().union(*(start[i] - held[i] for i in held))
+        if left == released:
+            break
+        released = left
     out = []
     for rank, char in enumerate(ranked):
-        pool = {**free, **own[char["id"]]}
-        later = {c["id"] for c in ranked[rank + 1:]} if between else set()
-        for ident in later:
-            pool.update(own[ident])
-        use, now = aim(profile(char["id"], meta), goals.get(char["id"])), {x["slot"]: x for x in char["mods"]}
-        chosen = best_six(char, pool, use, later, allow_break)
+        use, now, chosen = uses[char["id"]], {x["slot"]: x for x in char["mods"]}, held.get(char["id"], start[char["id"]])
         moves = []
-        for key in chosen:
-            mod, old = pool[key], now.get(key[1])
-            if key[0] == char["id"]:
-                continue
-            free.pop(key, None)
-            own.get(key[0], {}).pop(key, None)
+        for key in chosen - start[char["id"]]:
+            mod, old = mods[key], now.get(key[1])
             gain = note(mod, use, old) - (note(old, use, old) if old else 0)
-            step = m.upgrade(mod, char["gear"])  # à faire une fois le module sur ce personnage
             moves.append({"slot": key[1], "from": key[0], "mod": {**mod, "speed": m.speed_of(mod), "grade": m.grade(mod)}, "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)},
-                          "gain": round(gain, 1), "step": step and {"kind": step[0], "text": step[1]}, "cost": mod["cost"] + (old["cost"] if old else 0)})
-        for key in own[char["id"]].keys() - set(chosen):  # les modules remplacés redeviennent disponibles pour les suivants
-            free[key] = own[char["id"]][key]
+                          "gain": round(gain, 1), "step": m.next_step(mod, char["gear"]), "cost": mod["cost"] + (old["cost"] if old else 0)})
         if moves:
-            before, after = count_sets(char["mods"]), count_sets([pool[k] for k in chosen])
+            before, after = count_sets(char["mods"]), count_sets([mods[k] for k in chosen])
             extra = set_value(after, use) - set_value(before, use)
             done = lambda counts: {k for k in SIZES if counts[k - 1] // SIZES[k]}
-            out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: -x["gain"]),
+            out.append({"id": char["id"], "rank": rank + 1, "legend": char["id"] in legends, "moves": sorted(moves, key=lambda x: (-x["gain"], x["slot"])),
                         "gain": round(sum(x["gain"] for x in moves) + extra, 1), "speed": sum(x["mod"]["speed"] - (x["old"]["speed"] if x["old"] else 0) for x in moves),
                         "sets": sorted(done(after) - done(before)), "lost": sorted(done(before) - done(after)), "cost": sum(x["cost"] for x in moves), "use": summary(char["id"], meta)})
     return {"swaps": out, "reserve": len(reserve), "available": sum(len(c["mods"]) for c in reserve) + len(loose), "loose": len(loose)}
