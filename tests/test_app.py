@@ -291,6 +291,34 @@ class Echanges(unittest.TestCase):
             mod = {"slot": 1, "set": 4, "dots": 5, "tier": 5, "level": 15, "primary": 49, "stats": [[5, 25, 1]]}
             self.assertEqual([x["id"] for x in w.place(r, favorites, {}, [], mod)["found"]][:2], favorites)  # priorité avant gain
 
+    def test_objectif(self):
+        tough, fast = self.full(10), self.full(10)
+        tough[0], fast[0] = raw("451", speed=10), raw("451", speed=14)
+        tough[0]["secondaryStat"].append({"stat": {"unitStatId": 55, "statValueDecimal": "1000"}, "statRolls": 5})
+        r = self.roster(unit(self.full(5), "HEROS"), unit(tough, "SOLIDE", gear=8), unit(fast, "RAPIDE", gear=8))
+        for goal, source in (("speed", "RAPIDE"), ("tank", "SOLIDE")):
+            self.assertIn(("HEROS", source, 1), self.moves(w.advise(r, ["HEROS"], {}, [], goals={"HEROS": goal})))
+        server.state = server.defaults()
+        server.act("/api/goal", {"id": "HEROS", "goal": "tank"}); self.assertEqual(server.state["goals"], {"HEROS": "tank"})
+        server.act("/api/goal", {"id": "HEROS", "goal": ""}); self.assertEqual(server.state["goals"], {})
+
+    def test_vignettes(self):
+        from urllib.error import HTTPError
+        from urllib.request import Request, urlopen
+        web = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler); threading.Thread(target=web.serve_forever, daemon=True).start()
+        base, png = f"http://127.0.0.1:{web.server_port}", b"\x89PNG" + b"0" * 50
+        send = lambda ident, data, kind="image/png": urlopen(Request(f"{base}/api/portrait?id={ident}", data, {"Content-Type": kind})).status
+        try:
+            self.assertEqual(send("VADER", png), 200)
+            self.assertEqual(urlopen(base + "/portraits/VADER").read(), png)
+            self.assertEqual(list(server.portraits()), ["VADER"])
+            for ident, data, kind in (("..%2Fstate", png, "image/png"), ("", png, "image/png"), ("VADER", b"texte", "image/png"), ("VADER", png, "text/plain"), ("VADER", png + b"0" * 1_000_000, "image/png")):
+                with self.assertRaises((HTTPError, OSError)): send(ident, data, kind)
+            with self.assertRaises(HTTPError): urlopen(base + "/portraits/..%2Fstate.json")
+            server.act("/api/portrait/delete", {"id": "VADER"}); self.assertEqual(server.portraits(), {})
+        finally:
+            web.shutdown(); web.server_close()
+
     def test_ordre_enregistre(self):
         server.state = server.defaults()
         for i in ("A", "B", "C"): server.act("/api/favorite", {"id": i, "on": True})

@@ -2,6 +2,7 @@
 import json
 import logging
 import os
+import re
 import secrets
 import signal
 import sys
@@ -35,8 +36,8 @@ def defaults():
         "settings": {"reset": "20:00", "tz": os.environ.get("TZ", "Europe/Paris"), "rules": json.loads(json.dumps(s.RULES)),
                      "quiet": {"on": True, "from": "23:00", "to": "07:30"},
                      "ntfy": {"server": "https://ntfy.sh", "topic": "swgoh-" + secrets.token_urlsafe(12).replace("_", "a").replace("-", "b"), "token": ""}},
-        "customs": [], "favorites": [], "ordered": False, "done": {}, "held": [], "outbox": [], "tick": 0,
-        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
+        "customs": [], "favorites": [], "ordered": False, "goals": {}, "done": {}, "held": [], "outbox": [], "tick": 0,
+        "cache": {"events": [], "guild": {}, "player": {}, "names": {}, "english": {}, "englishVersion": "", "unitKeys": {}, "legends": None, "version": "", "at": 0, "error": ""},
     }
 
 
@@ -90,6 +91,18 @@ def event_names(keys, cache):
     texts = comlink("/localization", {"payload": {"id": version + ":FRE_FR"}, "unzip": True}, 180)
     names = {k: "" for k in keys}
     for line in texts["Loc_FRE_FR.txt"].splitlines():
+        key, sep, value = line.partition("|")
+        if sep and key in names:
+            names[key] = s.clean(value)
+    return names, version
+
+
+def english_names(keys, cache, version):
+    """Noms anglais des personnages : ils servent seulement à reconnaître les fichiers de vignettes."""
+    if version == cache["englishVersion"] and all(k in cache["english"] for k in keys):
+        return cache["english"], version
+    names = dict.fromkeys(keys, "")
+    for line in comlink("/localization", {"payload": {"id": version + ":ENG_US"}, "unzip": True}, 180)["Loc_ENG_US.txt"].splitlines():
         key, sep, value = line.partition("|")
         if sep and key in names:
             names[key] = s.clean(value)
@@ -183,6 +196,11 @@ def refresh():
         new["events"], new["names"], new["version"] = read_events(cache)
     except Exception as error:
         errors.append(f"Événements : {explain(error)}")
+    try:
+        if new.get("version"):
+            new["english"], new["englishVersion"] = english_names(set(cache["unitKeys"].values()), cache, new["version"])
+    except Exception as error:  # sans gravité : les fichiers se reconnaissent aussi par le nom français
+        log.warning("Noms anglais non lus : %s", error)
     new["error"] = " | ".join(errors)
     if len(errors) < 2:
         new["at"] = int(time.time())
@@ -355,7 +373,7 @@ def view():
         items = s.build(settings, state["customs"], cache, state["done"], now - s.DAY, now + 8 * s.DAY)
         offset = cache["player"].get("offset")
         public = {**settings, "ntfy": {"server": settings["ntfy"]["server"], "topic": settings["ntfy"]["topic"], "hasToken": bool(settings["ntfy"]["token"])}}
-        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": favorites(), "ordered": state["ordered"], "categories": s.CATEGORIES,
+        return {"now": now, "items": items, "settings": public, "customs": state["customs"], "favorites": favorites(), "ordered": state["ordered"], "goals": state["goals"], "portraits": portraits(), "categories": s.CATEGORIES,
                 "gameReset": None if offset is None else s.reset_from_offset(offset, now, tz), "player": cache["player"].get("name", ""),
                 "guild": cache["guild"], "at": cache["at"], "modsAt": roster["at"], "error": cache["error"], "pending": len(state["outbox"]),
                 "background": int(BACKGROUND.stat().st_mtime) if BACKGROUND.exists() else 0}
@@ -368,18 +386,29 @@ def favorites():
     return w.automatic(roster["units"], state["favorites"], state["cache"]["legends"] or [])
 
 
+def portraits():
+    """Vignettes enregistrées : identifiant et date, pour rafraîchir le navigateur quand l'image change."""
+    return {f.name: int(f.stat().st_mtime) for f in PORTRAITS.iterdir() if ident_ok(f.name)} if PORTRAITS.exists() else {}
+
+
+def ident_ok(ident):
+    return bool(re.fullmatch(r"[A-Za-z0-9_]{1,80}", ident))
+
+
 def modules():
     with lock:
+        english = state["cache"]["english"]
         keys, texts, units, at = state["cache"]["unitKeys"], state["cache"]["names"], roster["units"], roster["at"]
         names = {i: texts.get(k, "") for i, k in keys.items()}
-    return {"at": at, "characters": m.analyse(units, names), "limits": m.LIMITS, "slots": m.SLOTS, "stats": m.STATS, "colors": m.COLORS,
+    characters = [{**c, "en": english.get(keys.get(c["id"], ""), "")} for c in m.analyse(units, names)]
+    return {"at": at, "characters": characters, "limits": m.LIMITS, "slots": m.SLOTS, "stats": m.STATS, "colors": m.COLORS,
             "sets": {k: name for k, (name, _) in m.SETS.items()}}
 
 
 def exchanges(query):
     with lock:
-        units, ranked, legends = roster["units"], favorites(), state["cache"]["legends"] or []
-    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query)
+        units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
+    found = w.advise(units, ranked, usage["units"], legends, "between" in query, "sets" in query, goals)
     return {**found, "usage": {"at": usage["at"], "players": usage["players"], **progress}}
 
 
@@ -389,8 +418,8 @@ def placement(query):
     mod = {"slot": slot, "set": number("set", 0, 8), "dots": number("dots", 5, 6), "tier": number("tier", 1, 5), "level": 15, "primary": number("primary", 0, 99),
            "stats": [[m.SPEED, speed, 1]] if speed and slot != m.ARROW else []}
     with lock:
-        units, ranked, legends = roster["units"], favorites(), state["cache"]["legends"] or []
-    return w.place(units, ranked, usage["units"], legends, mod)
+        units, ranked, legends, goals = roster["units"], favorites(), state["cache"]["legends"] or [], dict(state["goals"])
+    return w.place(units, ranked, usage["units"], legends, mod, goals)
 
 
 def leads(value):
@@ -498,6 +527,15 @@ def act(path, body):
             if wanted and (len(set(wanted)) != len(wanted) or set(wanted) != set(state["favorites"])):
                 raise ValueError("La liste des favoris a changé, rechargez la page")
             state["favorites"], state["ordered"] = wanted or state["favorites"], bool(wanted)
+        elif path == "/api/goal":  # sans objectif connu : retour à l'automatique
+            ident, goal = str(body["id"])[:80], body["goal"]
+            state["goals"].pop(ident, None)
+            if goal in w.GOALS:
+                state["goals"][ident] = goal
+        elif path == "/api/portrait/delete":  # sans identifiant : toutes les vignettes
+            for ident in [str(body["id"])] if body.get("id") else list(portraits()):
+                if ident_ok(ident):
+                    (PORTRAITS / ident).unlink(missing_ok=True)
         elif path == "/api/custom":
             set_custom(body)
         elif path == "/api/background/delete":
@@ -510,6 +548,7 @@ def act(path, body):
 
 
 BACKGROUND = DATA / "background"
+PORTRAITS = DATA / "portraits"  # une image par personnage, nommée par son identifiant
 IMAGES = {b"\xff\xd8\xff": "image/jpeg", b"\x89PNG": "image/png", b"RIFF": "image/webp"}
 
 
@@ -557,6 +596,9 @@ class Handler(BaseHTTPRequestHandler):
         elif path == "/api/background" and BACKGROUND.exists():
             data = BACKGROUND.read_bytes()
             self.reply(200, data, image_type(data) or "application/octet-stream", "max-age=604800")
+        elif path.startswith("/portraits/") and ident_ok(path[11:]) and (PORTRAITS / path[11:]).exists():
+            data = (PORTRAITS / path[11:]).read_bytes()
+            self.reply(200, data, image_type(data) or "application/octet-stream", "max-age=31536000, immutable")
         else:
             self.reply(404, {"error": "Introuvable"})
 
@@ -564,6 +606,8 @@ class Handler(BaseHTTPRequestHandler):
         kind = self.headers.get("Content-Type", "").split(";")[0]
         if urlparse(self.path).path == "/api/background":
             return self.save_background(kind)
+        if urlparse(self.path).path == "/api/portrait":
+            return self.save_portrait(kind)
         # Un site tiers ne peut pas envoyer ce type de contenu sans autorisation du navigateur.
         if kind != "application/json":
             return self.reply(415, {"error": "JSON attendu"})
@@ -582,16 +626,30 @@ class Handler(BaseHTTPRequestHandler):
         except OSError as error:
             self.reply(502, {"error": f"Service injoignable : {error}"})
 
-    def save_background(self, kind):
+    def read_image(self, kind, limit):
+        """Image envoyée, ou None après avoir répondu l'erreur."""
         size = int(self.headers.get("Content-Length") or 0)
-        if kind not in IMAGES.values() or not 0 < size <= 12_000_000:
+        if kind not in IMAGES.values() or not 0 < size <= limit * 1_000_000:
             self.close_connection = True
-            return self.reply(400, {"error": "Image JPEG, PNG ou WebP de 12 Mo au maximum"})
+            return self.reply(400, {"error": f"Image JPEG, PNG ou WebP de {limit} Mo au maximum"})
         data = self.rfile.read(size)
-        if not image_type(data):
-            return self.reply(400, {"error": "Ce fichier n'est pas une image reconnue"})
-        BACKGROUND.write_bytes(data)
-        self.reply(200, view())
+        return data if image_type(data) else self.reply(400, {"error": "Ce fichier n'est pas une image reconnue"})
+
+    def save_background(self, kind):
+        if data := self.read_image(kind, 12):
+            BACKGROUND.write_bytes(data)
+            self.reply(200, view())
+
+    def save_portrait(self, kind):
+        ident = (parse_qs(urlparse(self.path).query).get("id") or [""])[0]
+        if data := self.read_image(kind, 1):
+            if not ident_ok(ident):
+                return self.reply(400, {"error": "Personnage inconnu"})
+            PORTRAITS.mkdir(exist_ok=True)
+            temp = PORTRAITS / f".{ident}.{threading.get_ident()}"
+            temp.write_bytes(data)
+            temp.replace(PORTRAITS / ident)
+            self.reply(200, {"ok": True})  # réponse courte : un import en envoie des centaines
 
     def log_message(self, *args):
         pass

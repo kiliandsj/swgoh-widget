@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icon.png">
 <meta name="theme-color" content="#0c131c">
 <link rel="preload" as="image" href="assets/planet.webp">
-<link rel="stylesheet" href="assets/style.css?v=9">
+<link rel="stylesheet" href="assets/style.css?v=10">
 </head>
 <body>
 <div class="wrap">
@@ -23,7 +23,7 @@
 "use strict";
 const $=s=>document.querySelector(s),H=3600,D=86400;
 const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let S=null,skew=0,tab=location.hash.slice(1)||"today",range=24,dirty=false,showDone=false;
+let S=null,skew=0,tab=location.hash.slice(1).split("/")[0]||"today",range=24,dirty=false,showDone=false;
 const now=()=>Date.now()/1000+skew;
 const tz=()=>S.settings.tz;
 const fmt=(t,o)=>new Intl.DateTimeFormat("fr-FR",{timeZone:tz(),...o}).format(new Date(t*1000));
@@ -32,7 +32,7 @@ const dayKey=t=>fmt(t,{year:"numeric",month:"2-digit",day:"2-digit"});
 function when(t){const k=dayKey(t);if(k===dayKey(now()))return hour(t);if(k===dayKey(now()+D))return"demain "+hour(t);return fmt(t,{weekday:"short",day:"numeric"})+" "+hour(t)}
 function span(s){const m=Math.max(0,Math.ceil(s/60));if(m<60)return m+" min";if(m<2880){const r=m%60;return Math.floor(m/60)+" h"+(r?" "+String(r).padStart(2,"0"):"")}const h=Math.floor(m%1440/60);return Math.floor(m/1440)+" j"+(h?" "+h+" h":"")}
 const lead=m=>m===0?"À l'heure":(m%1440===0?m/1440+" j":m%60===0?m/60+" h":m+" min")+" avant";
-const ICONS={"mods":"<path d=\"M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2z\"/><path d=\"M12 8l3.5 2v4L12 16l-3.5-2v-4z\"/>","star":"<path d=\"M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z\"/>","quests": "<path d=\"M13 5h8\" /><path d=\"M13 12h8\" /><path d=\"M13 19h8\" /><path d=\"m3 17 2 2 4-4\" /><path d=\"m3 7 2 2 4-4\" />", "challenges": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><line x1=\"22\" x2=\"18\" y1=\"12\" y2=\"12\" /><line x1=\"6\" x2=\"2\" y1=\"12\" y2=\"12\" /><line x1=\"12\" x2=\"12\" y1=\"6\" y2=\"2\" /><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"18\" />", "tickets": "<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\" /><path d=\"M13 5v2\" /><path d=\"M13 17v2\" /><path d=\"M13 11v2\" />", "raid": "<path d=\"m13 19 6-6\" /><path d=\"M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5\" /><path d=\"m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586\" /><path d=\"m16 16 4 4\" /><path d=\"m19 21 2-2\" /><path d=\"m5 14 4 4\" /><path d=\"m5 21-2-2\" /><path d=\"M7.5 16.5 4 20\" />", "gac": "<path d=\"M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2\" /><path d=\"M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2\" /><path d=\"M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3\" /><path d=\"M4 22h16\" /><path d=\"M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z\" /><path d=\"M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3\" />", "tw": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\" />", "tb": "<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\" /><path d=\"M15 5.764v15\" /><path d=\"M9 3.236v15\" />", "events": "<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /><path d=\"M20 2v4\" /><path d=\"M22 4h-4\" /><circle cx=\"4\" cy=\"20\" r=\"2\" />", "energy": "<path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\" />", "shops": "<path d=\"M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5\" /><path d=\"M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244\" /><path d=\"M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05\" />", "fleetshop": "<path d=\"M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5\" /><path d=\"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09\" /><path d=\"M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z\" /><path d=\"M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05\" />", "arena": "<path d=\"M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15\" /><path d=\"M11 12 5.12 2.2\" /><path d=\"m13 12 5.88-9.8\" /><path d=\"M8 7h8\" /><circle cx=\"12\" cy=\"17\" r=\"5\" /><path d=\"M12 18v-2h-.5\" />", "fleet": "<path d=\"M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15\" /><path d=\"M11 12 5.12 2.2\" /><path d=\"m13 12 5.88-9.8\" /><path d=\"M8 7h8\" /><circle cx=\"12\" cy=\"17\" r=\"5\" /><path d=\"M12 18v-2h-.5\" />", "custom": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "today": "<path d=\"M20.341 6.484A10 10 0 0 1 10.266 21.85\" /><path d=\"M3.659 17.516A10 10 0 0 1 13.74 2.152\" /><circle cx=\"12\" cy=\"12\" r=\"3\" /><circle cx=\"19\" cy=\"5\" r=\"2\" /><circle cx=\"5\" cy=\"19\" r=\"2\" />", "line": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /><path d=\"M16 2v3\" /><path d=\"M3 9h18\" /><path d=\"M8 2v3\" /><path d=\"M17 13h-6\" /><path d=\"M13 17H7\" /><path d=\"M7 13h.01\" /><path d=\"M17 17h.01\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /><circle cx=\"12\" cy=\"12\" r=\"3\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "me": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /><circle cx=\"12\" cy=\"7\" r=\"4\" />", "guild": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />"};
+const ICONS={"back":"<path d=\"m15 18-6-6 6-6\"/>","x":"<path d=\"M18 6 6 18\"/><path d=\"m6 6 12 12\"/>","grip":"<path d=\"M5 9h14\"/><path d=\"M5 15h14\"/>","camera":"<path d=\"M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3z\"/><circle cx=\"12\" cy=\"13\" r=\"3\"/>","mods":"<path d=\"M12 2.5 20.5 7.2v9.6L12 21.5 3.5 16.8V7.2z\"/><path d=\"M12 8l3.5 2v4L12 16l-3.5-2v-4z\"/>","star":"<path d=\"M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z\"/>","quests": "<path d=\"M13 5h8\" /><path d=\"M13 12h8\" /><path d=\"M13 19h8\" /><path d=\"m3 17 2 2 4-4\" /><path d=\"m3 7 2 2 4-4\" />", "challenges": "<circle cx=\"12\" cy=\"12\" r=\"10\" /><line x1=\"22\" x2=\"18\" y1=\"12\" y2=\"12\" /><line x1=\"6\" x2=\"2\" y1=\"12\" y2=\"12\" /><line x1=\"12\" x2=\"12\" y1=\"6\" y2=\"2\" /><line x1=\"12\" x2=\"12\" y1=\"22\" y2=\"18\" />", "tickets": "<path d=\"M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z\" /><path d=\"M13 5v2\" /><path d=\"M13 17v2\" /><path d=\"M13 11v2\" />", "raid": "<path d=\"m13 19 6-6\" /><path d=\"M14.5 17.5 3.586 6.586A2 2 0 0 1 3 5.172V3h2.172a2 2 0 0 1 1.414.586L17.5 14.5\" /><path d=\"m14.828 6.172 2.586-2.586A2 2 0 0 1 18.828 3H21v2.172a2 2 0 0 1-.586 1.414l-2.586 2.586\" /><path d=\"m16 16 4 4\" /><path d=\"m19 21 2-2\" /><path d=\"m5 14 4 4\" /><path d=\"m5 21-2-2\" /><path d=\"M7.5 16.5 4 20\" />", "gac": "<path d=\"M10 14.66V17a1 1 0 0 1-1 1 2 2 0 0 0-2 2v2\" /><path d=\"M14 14.66V17a1 1 0 0 0 1 1 2 2 0 0 1 2 2v2\" /><path d=\"M17.916 10H19.5A2.5 2.5 0 0 0 22 7.5V5a1 1 0 0 0-1-1h-3\" /><path d=\"M4 22h16\" /><path d=\"M6 9a6 6 0 0 0 12 0V3a1 1 0 0 0-1-1H7a1 1 0 0 0-1 1z\" /><path d=\"M6.084 10H4.5A2.5 2.5 0 0 1 2 7.5V5a1 1 0 0 1 1-1h3\" />", "tw": "<path d=\"M4 22V4a1 1 0 0 1 .4-.8A6 6 0 0 1 8 2c3 0 5 2 7.333 2q2 0 3.067-.8A1 1 0 0 1 20 4v10a1 1 0 0 1-.4.8A6 6 0 0 1 16 16c-3 0-5-2-8-2a6 6 0 0 0-4 1.528\" />", "tb": "<path d=\"M14.106 5.553a2 2 0 0 0 1.788 0l3.659-1.83A1 1 0 0 1 21 4.619v12.764a1 1 0 0 1-.553.894l-4.553 2.277a2 2 0 0 1-1.788 0l-4.212-2.106a2 2 0 0 0-1.788 0l-3.659 1.83A1 1 0 0 1 3 19.381V6.618a1 1 0 0 1 .553-.894l4.553-2.277a2 2 0 0 1 1.788 0z\" /><path d=\"M15 5.764v15\" /><path d=\"M9 3.236v15\" />", "events": "<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /><path d=\"M20 2v4\" /><path d=\"M22 4h-4\" /><circle cx=\"4\" cy=\"20\" r=\"2\" />", "energy": "<path d=\"M15.914 4a1.5 1.5 0 0 0-2.474-1.561l-9 9A1.5 1.5 0 0 0 5.5 14h4.002a.5.5 0 0 1 .471.666L8.086 20a1.5 1.5 0 0 0 2.475 1.56l9-9A1.5 1.5 0 0 0 18.5 10h-3.997a.5.5 0 0 1-.472-.667z\" />", "shops": "<path d=\"M15 21v-5a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v5\" /><path d=\"M17.774 10.31a1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.451 0 1.12 1.12 0 0 0-1.548 0 2.5 2.5 0 0 1-3.452 0 1.12 1.12 0 0 0-1.549 0 2.5 2.5 0 0 1-3.77-3.248l2.889-4.184A2 2 0 0 1 7 2h10a2 2 0 0 1 1.653.873l2.895 4.192a2.5 2.5 0 0 1-3.774 3.244\" /><path d=\"M4 10.95V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8.05\" />", "fleetshop": "<path d=\"M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5\" /><path d=\"M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09\" /><path d=\"M9 12a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.4 22.4 0 0 1-4 2z\" /><path d=\"M9 12H4s.55-3.03 2-4c1.62-1.08 5 .05 5 .05\" />", "arena": "<path d=\"M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15\" /><path d=\"M11 12 5.12 2.2\" /><path d=\"m13 12 5.88-9.8\" /><path d=\"M8 7h8\" /><circle cx=\"12\" cy=\"17\" r=\"5\" /><path d=\"M12 18v-2h-.5\" />", "fleet": "<path d=\"M7.21 15 2.66 7.14a2 2 0 0 1 .13-2.2L4.4 2.8A2 2 0 0 1 6 2h12a2 2 0 0 1 1.6.8l1.6 2.14a2 2 0 0 1 .14 2.2L16.79 15\" /><path d=\"M11 12 5.12 2.2\" /><path d=\"m13 12 5.88-9.8\" /><path d=\"M8 7h8\" /><circle cx=\"12\" cy=\"17\" r=\"5\" /><path d=\"M12 18v-2h-.5\" />", "custom": "<path d=\"M10.268 21a2 2 0 0 0 3.464 0\" /><path d=\"M3.262 15.326A1 1 0 0 0 4 17h16a1 1 0 0 0 .74-1.673C19.41 13.956 18 12.499 18 8A6 6 0 0 0 6 8c0 4.499-1.411 5.956-2.738 7.326\" />", "today": "<path d=\"M20.341 6.484A10 10 0 0 1 10.266 21.85\" /><path d=\"M3.659 17.516A10 10 0 0 1 13.74 2.152\" /><circle cx=\"12\" cy=\"12\" r=\"3\" /><circle cx=\"19\" cy=\"5\" r=\"2\" /><circle cx=\"5\" cy=\"19\" r=\"2\" />", "line": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\" /><path d=\"M16 2v3\" /><path d=\"M3 9h18\" /><path d=\"M8 2v3\" /><path d=\"M17 13h-6\" /><path d=\"M13 17H7\" /><path d=\"M7 13h.01\" /><path d=\"M17 17h.01\" />", "settings": "<path d=\"M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915\" /><circle cx=\"12\" cy=\"12\" r=\"3\" />", "check": "<path d=\"M20 6 9 17l-5-5\" />", "me": "<path d=\"M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2\" /><circle cx=\"12\" cy=\"7\" r=\"4\" />", "guild": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /><path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /><circle cx=\"9\" cy=\"7\" r=\"4\" />"};
 const ic=n=>`<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[n]||ICONS.custom}</svg>`;
 const GUILD=new Set(["tickets","raid","tw","tb"]),who=c=>GUILD.has(c)?"guild":"me";
 let own="all";try{own=localStorage.own||"all"}catch{}
@@ -75,53 +75,78 @@ function dial(){
   <svg class="orb" viewBox="0 0 400 400" role="group" aria-label="Échéances des 24 prochaines heures">${["me","guild"].map(w=>`<circle class="ring ${w}" cx="200" cy="200" r="${R[w]}"/>`).join("")}<path d="M200 8V52" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round"/>${hours}${arc}
   ${list.map(m=>{const[x,y]=pt(R[m.w],m.t),dl=(todo(m).length?todo(m):m.items).some(i=>i.start<i.end);return `<g class="mk ${m.w} ${m.items.every(i=>i.done)?"ok":""} ${m===sel?"on":""}" data-orb="${m.k}" tabindex="0" role="button" aria-label="${esc(m.items.map(i=>i.title).join(", "))}, ${when(m.t)}"><circle class="hit" cx="${x}" cy="${y}" r="17"/><circle class="d" cx="${x}" cy="${y}" r="${dl?9:5.5}"/></g>`}).join("")}</svg></div>`}
 // ---------- Modules ----------
-let M=null,X=null,between=false,breakSets=false,modTab="swap",modScope="",more=false,pick={slot:4,dots:5,tier:1,speed:"",arrow:"5",set:"",primary:""};
-try{modTab=localStorage.modTab2||"swap";between=localStorage.between==="1";modScope=localStorage.modScope||""}catch{}
+let M=null,X=null,sheet=tab==="mods"&&location.hash.split("/")[1]||null,between=false,breakSets=false,modTab="team",more=false,extra=false,pick={slot:4,dots:5,tier:1,speed:"",arrow:"5",set:"",primary:""};
+try{modTab=localStorage.modTab3||"team";between=localStorage.between==="1";breakSets=localStorage.breakSets==="1"}catch{}
 const SHAPE={1:["M7 7h26v26H7z","M13 13h14v14H13z"],2:["M8 7h25v25l-7-7L13 38l-9-9 13-13z","M18 12h10v10z"],3:["M20 3l17 17-17 17L3 20z","M20 12l8 8-8 8-8-8z"],4:["M20 5l17 30H3z","M20 17l7.5 13h-15z"],5:["M20 4a16 16 0 100 32 16 16 0 000-32z","M20 12a8 8 0 100 16 8 8 0 000-16z"],6:["M14 4h12v10h10v12H26v10H14V26H4V14h10z","M17 13h6v4h4v6h-4v4h-6v-4h-4v-6h4z"]};
 const shape=(slot,cls="",dots=5)=>`<svg class="mod ${cls}" viewBox="0 0 40 40" aria-hidden="true"><path d="${SHAPE[slot][0]}"${dots===6?' style="stroke-width:4.4"':""}/><path class="in" d="${SHAPE[slot][1]}"/></svg>`;
-const fav=id=>S.favorites.includes(id),byFav=(a,b)=>fav(b.id)-fav(a.id);
-const scope=()=>modScope||(S.favorites.length?"fav":"all"),chars=()=>M.characters.filter(c=>scope()==="fav"?fav(c.id):c.main||fav(c.id));
-const star=c=>`<button class="star" data-fav="${esc(c.id)}" aria-pressed="${fav(c.id)}" aria-label="Favori : ${esc(c.name)}">${ic("star")}</button>`;
+const fav=id=>S.favorites.includes(id),charOf=id=>M.characters.find(c=>c.id===id),nameOf=id=>charOf(id)?.name||id;
+const plain=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
 const badge=m=>`<span class="gr gr-${m.grade.letter}">${m.grade.letter} ${Math.round(m.grade.score)}</span>`;
 const power=c=>c.relic?"Relique "+c.relic:"Équipement "+c.gear;
 const FEM={gris:"grise",vert:"verte",bleu:"bleue",violet:"violette",or:"or"},tint=m=>{const c=M.colors[m.tier-1];return m.slot===2||m.slot===6?FEM[c]:c};
-const modName=m=>`${M.slots[m.slot]} ${tint(m)}${m.dots===6?" Type VI":""}, ${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.set]}`;
+const num=n=>new Intl.NumberFormat("fr-FR").format(n),plus=n=>(n>0?"+":n<0?"−":"")+Math.abs(n),cap=t=>t&&t[0].toUpperCase()+t.slice(1),many=(n,w)=>`${n} ${w}${n>1?"s":""}`;
+const brief=m=>`${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.set]}${m.slot===2?"":`, vitesse ${m.speed}`}${m.level<15?`, niveau ${m.level}`:""}`;
+// Portrait entouré de ses six modules : un arc par emplacement, de la couleur du module.
+const initials=n=>n.replace(/\(.*?\)/g,"").split(/[\s'’"-]+/).filter(w=>/^[\p{L}\d]/u.test(w)&&!/^(de|du|des|la|le|les|the|of|et)$/i.test(w)).slice(0,2).map(w=>w[0].toUpperCase()).join("");
+function face(id,ring=true,src){
+  const v=S.portraits[id],by=new Map((charOf(id)?.mods||[]).map(m=>[m.slot,m.tier]));
+  return `<span class="face">${src||v?`<img src="${src||`portraits/${id}?v=${v}`}" alt="" loading="lazy" decoding="async">`:`<i>${esc(initials(nameOf(id)))}</i>`}${ring?`<svg viewBox="0 0 100 100" aria-hidden="true">${[1,2,3,4,5,6].map(s=>`<circle class="${by.has(s)?"g"+by.get(s):"none"}" cx="50" cy="50" r="47" pathLength="360" stroke-dasharray="50 310" transform="rotate(${s*60-145} 50 50)"/>`).join("")}</svg>`:""}</span>`}
 async function loadMods(){try{const r=await fetch("api/mods");if(!r.ok)throw 0;M=await r.json();X=P=null}catch{if(tab==="mods"&&!M)$("#main").innerHTML='<div class="note gap">Les modules n\'ont pas pu être lus. <button class="btn bare" data-tab="mods">Réessayer</button></div>';return}
   if(tab==="mods"&&!$("#dlg").open){if(modTab==="sort"&&$("#result"))findPlace();else draw()}}
-// ---------- Échanges ----------
 const swapQuery=()=>"api/swaps?"+[between?"between=1":"",breakSets?"sets=1":""].filter(Boolean).join("&");
-async function loadSwaps(){const q=swapQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==swapQuery())return;X=j;if(tab==="mods"&&modTab==="swap"&&!$("#dlg").open)$("#swaps").innerHTML=swapList()}catch{const e=$("#swaps");if(e)e.innerHTML='<div class="note">Les échanges n\'ont pas pu être calculés. <button class="btn bare" data-swaps>Réessayer</button></div>'}}
-const nameOf=id=>M.characters.find(c=>c.id===id)?.name||id,num=n=>new Intl.NumberFormat("fr-FR").format(n),plus=n=>(n>0?"+":n<0?"−":"")+Math.abs(n);
-const brief=m=>`${(M.stats[m.primary]||"").toLowerCase()}, ensemble ${M.sets[m.set]}${m.slot===2?"":`, vitesse ${m.speed}`}${m.level<15?`, niveau ${m.level}`:""}`;
-function why(v,c){const p=c.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primary),l=[];
-  if(p&&v.mod.primary!==v.old?.primary)l.push(`stat principale choisie par ${p[1]} % des meilleurs joueurs`);
-  if(c.sets.includes(v.mod.set))l.push(`sert à compléter l'ensemble ${M.sets[v.mod.set]}`);
+async function loadSwaps(){const q=swapQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==swapQuery())return;X=j;if(tab==="mods"&&modTab!=="sort"&&!$("#dlg").open)draw()}catch{const e=$("#wait");if(e)e.innerHTML='Les conseils n\'ont pas pu être calculés. <button class="btn bare" data-swaps>Réessayer</button>'}}
+const waiting='<div class="empty" id="wait" role="status">Calcul des conseils…</div>';
+// Un seul conseil par emplacement : l'échange passe avant l'amélioration d'un module qui va partir.
+function advice(id){
+  const c=charOf(id),s=X.swaps.find(s=>s.id===id),given=new Map(X.swaps.flatMap(o=>o.moves.filter(v=>v.from===id).map(v=>[v.slot,o.id])));
+  return[1,2,3,4,5,6].map(slot=>{
+    const mod=c.mods.find(m=>m.slot===slot),move=s?.moves.find(v=>v.slot===slot),bad=c.issues.find(i=>i[1]===slot);
+    if(move)return{slot,kind:"swap",mod:move.mod,old:move.old,move,step:move.step,s};
+    if(given.has(slot))return{slot,kind:"bad",mod:null,text:`Module cédé à ${nameOf(given.get(slot))} : emplacement à remplir`};
+    if(mod?.step)return{slot,kind:"up",mod,step:mod.step};
+    if(!mod)return{slot,kind:"bad",mod:null,text:"Emplacement vide, rien de mieux en réserve"};
+    if(bad&&bad[0]>1)return{slot,kind:"bad",mod,text:`À remplacer dès que possible : ${bad[2]}`};
+    if(bad)return{slot,kind:"up",mod,step:{kind:"level",text:"Monter au niveau 15"}};
+    return{slot,kind:"ok",mod}})}
+function why(v,s,id){const p=s.use?.primary[v.slot]?.find(p=>p[0]===v.mod.primary),l=[];
+  if(p&&!S.goals[id]&&v.mod.primary!==v.old?.primary)l.push(`stat principale choisie par ${p[1]} % des meilleurs joueurs`);
+  if(s.sets.includes(v.mod.set))l.push(`sert à compléter l'ensemble ${M.sets[v.mod.set]}`);
   if(!l.length&&v.old&&v.mod.speed<=v.old.speed)l.push(v.mod.set!==v.old.set&&v.mod.grade.score<=v.old.grade.score?`permet de garder l'ensemble ${M.sets[v.mod.set]} complet`:"stats secondaires plus utiles à ce personnage");
-  const t=l.join(", ");return t?`<span class="act">${esc(t[0].toUpperCase()+t.slice(1))}</span>`:""}
-function swapList(){
-  const u=X.usage,info=u.total?`Lecture des meilleurs joueurs en cours : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?`Usages de ${u.players} des meilleurs joueurs, lus ${when(u.at)}.`:"Les usages des meilleurs joueurs ne sont pas encore lus : le calcul se fait sans eux.";
-  const none=!S.favorites.length?"Choisissez vos favoris : ce sont eux qui recevront les meilleurs modules.":!X.swaps.length?(X.available||between?"Aucun échange utile : vos favoris ont déjà les meilleurs modules disponibles.":"Votre réserve est vide. Équipez vos modules libres sur des personnages non favoris, puis touchez Actualiser."):"";
-  return `<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages. ${info}${u.error&&!u.total?` Dernière lecture en échec : ${esc(u.error)}.`:""}</p>${u.total||u.at?"":`<button class="btn" data-usage>Lire les meilleurs joueurs</button>`}${none?`<div class="list"><div class="empty">${none}</div></div>`:cut(X.swaps).map(c=>`<section class="swap"><div class="hrow"><h2>${c.rank}. ${esc(nameOf(c.id))}</h2><span class="tot">${c.speed>0?`${plus(c.speed)} vitesse`:""}</span></div>
-  <p class="hint">${[c.legend?"Légende galactique":"",c.sets.length?`complète ${c.sets.map(s=>M.sets[s]).join(" et ")}`:"",c.lost.length?`casse ${c.lost.map(s=>M.sets[s]).join(" et ")}`:"",c.cost?`jusqu'à ${num(c.cost)} crédits`:""].filter(Boolean).join(" · ")}</p>
-  <div class="list">${c.moves.map(v=>`<div class="row">${shape(v.slot,"g"+v.mod.tier,v.mod.dots)}<div class="t"><b>${M.slots[v.slot]} ${tint(v.mod)} de ${esc(nameOf(v.from))} ${badge(v.mod)}</b><small>${esc(brief(v.mod))}</small><small class="old">${v.old?`Remplace : ${esc(brief(v.old))}, note ${v.old.grade.letter} ${Math.round(v.old.grade.score)}`:"Emplacement vide"}</small>${why(v,c)}</div>${v.slot===2?"":`<div class="left"><strong>${plus(v.mod.speed-(v.old?.speed||0))||"="}</strong><small>vitesse</small></div>`}</div>`).join("")}</div>
-  ${c.use?`<p class="hint">Meilleurs joueurs : ${c.use.sets.map(([s,p])=>`${M.sets[s]} ${p} %`).join(", ")}. Vitesse des modules : ${c.use.speed} en moyenne.</p>`:""}</section>`).join("")+rest(X.swaps)}`}
-function swapper(){if(!X)loadSwaps();
-  return `<div class="bar" style="margin-bottom:14px"><label class="check"><input type="checkbox" id="between" ${between?"checked":""}>Échanger aussi entre favoris</label><label class="check"><input type="checkbox" id="breaksets" ${breakSets?"checked":""}>Autoriser à casser un ensemble</label></div><div id="swaps">${X?swapList():'<div class="empty">Calcul des échanges…</div>'}</div>`}
+  const first=fav(v.from)&&S.favorites.indexOf(v.from)<S.favorites.indexOf(id)?`Libre une fois ${nameOf(v.from)} équipé. `:"";
+  return first+cap(l.join(", "))}
 const LIMIT=12,cut=l=>more?l:l.slice(0,LIMIT),rest=l=>!more&&l.length>LIMIT?`<button class="btn bare" data-more>Voir les ${l.length-LIMIT} suivants</button>`:"";
-function upgrades(){
-  const all=chars().flatMap(c=>c.mods.filter(m=>m.step&&(m.step.kind!=="arrow"||fav(c.id))).map(m=>({id:c.id,c,m}))),potential=x=>x.m.speed+(5-x.m.tier)*1.1;
-  const row=({c,m})=>`<div class="row">${shape(m.slot,"g"+m.tier,m.dots)}<div class="t"><b>${esc(c.name)} ${badge(m)}</b><small>${esc(modName(m))}</small><span class="act">${esc(m.step.text)}</span></div>${m.slot===2?"":`<div class="left"><strong>+${m.speed}</strong><small>vitesse</small></div>`}</div>`;
-  const slice=all.filter(x=>x.m.step.kind==="slice").sort((a,b)=>byFav(a,b)||potential(b)-potential(a)),reroll=all.filter(x=>x.m.step.kind==="reroll").sort((a,b)=>byFav(a,b)||b.m.speed-a.m.speed),arrow=all.filter(x=>x.m.step.kind==="arrow").sort((a,b)=>b.m.tier-a.m.tier);
-  if(!all.length)return `<div class="list"><div class="empty">Aucun module équipé ne mérite de matériaux pour le moment.</div></div>`;
-  return `${slice.length?`<div class="list">${cut(slice).map(row).join("")}</div>${rest(slice)}`:""}
-  ${reroll.length?`<div class="hrow gap"><h2>À calibrer</h2></div><p class="hint">Arrêtez-vous après 2 ou 3 essais.</p><div class="list">${cut(reroll).map(row).join("")}</div>${rest(reroll)}`:""}
-  ${arrow.length?`<div class="hrow gap"><h2>Flèches de vos favoris</h2></div><div class="list">${cut(arrow).map(row).join("")}</div>${rest(arrow)}`:""}`}
-function weak(){
-  const all=chars().filter(c=>c.issues.length).sort(byFav);
-  if(!all.length)return `<div class="list"><div class="empty">Aucun point faible.</div></div>`;
-  const line=i=>`<li>${i[1]?shape(i[1],i[0]===4?"none":""):ic("mods")}<span>${i[1]?`${M.slots[i[1]]} : `:""}${esc(i[2])}</span></li>`;
-  return `<div class="list">${cut(all).map(c=>{const bad=new Map(c.issues.filter(i=>i[1]&&i[0]>1).map(i=>[i[1],i[0]])),n=c.issues.length;
-    return `<details data-rule="${esc(c.id)}"><summary><span class="t">${esc(c.name)}<small>${power(c)}, ${c.score===null?"":`note ${c.score}, `}${n} point${n>1?"s":""} faible${n>1?"s":""}</small><span class="six">${[1,2,3,4,5,6].map(s=>shape(s,bad.get(s)===4?"none":bad.has(s)?"bad":"ok")).join("")}</span></span></summary><div class="in"><ul class="issues">${c.issues.map(line).join("")}</ul><button class="btn" data-fav="${esc(c.id)}">${ic("star")}${fav(c.id)?"Retirer des favoris":"Ajouter aux favoris"}</button></div></details>`}).join("")}</div>${rest(all)}`}
+const invite=()=>`<div class="panel invite"><h2>Composez votre équipe</h2><p>Vos favoris reçoivent les meilleurs modules, dans l'ordre que vous choisissez. Tous les autres personnages servent de réserve.</p><button class="btn main" data-team>Choisir mes personnages</button></div>`;
+function readers(){const u=X.usage;return u.total?`Lecture des meilleurs joueurs : ${u.read} sur ${u.total}. Les conseils s'affineront ensuite.`:u.at?"":"Les usages des meilleurs joueurs ne sont pas encore lus : les conseils se font sans eux."}
+const gain=s=>s?.speed>0?`<b class="tot">+${s.speed}</b>`:"";
+function team(){
+  if(!S.favorites.length)return invite();if(!X){loadSwaps();return waiting}
+  const list=S.favorites.filter(charOf),all=new Map(list.map(id=>[id,advice(id)])),n=k=>[...all.values()].flat().filter(a=>a.kind===k).length,note=readers();
+  const say=l=>{const a=l.filter(x=>x.kind==="swap").length,b=l.filter(x=>x.kind==="up").length,c=l.filter(x=>x.kind==="bad").length;
+    return a||b?`${a?`<span class="do">${many(a,"échange")}</span>`:""}${b?`<span>${many(b,"amélioration")}</span>`:""}`:c?`<span class="late">${c} à remplacer</span>`:`<span class="fine">${ic("check")}Au point</span>`};
+  return `<p class="sum"><b>${n("swap")}</b> ${n("swap")>1?"échanges":"échange"} et <b>${n("up")}</b> ${n("up")>1?"améliorations possibles":"amélioration possible"}${X.swaps.some(s=>s.speed>0)?`, <b class="tot">+${num(X.swaps.reduce((t,s)=>t+Math.max(0,s.speed),0))}</b> de vitesse au total`:""}</p>${note?`<p class="hint">${note}</p>`:""}
+  <div class="crew">${list.map((id,i)=>`<button class="card" data-sheet="${esc(id)}"><span class="rk">${i+1}</span>${face(id)}<b>${esc(nameOf(id))}</b><small>${say(all.get(id))}</small></button>`).join("")}</div>`}
+const GOAL=[["","Automatique"],["speed","Vitesse"],["damage","Dégâts"],["tank","Résistance"],["potency","Pouvoir"]];
+function sheetView(id){
+  const c=charOf(id),i=S.favorites.indexOf(id);if(!c||i<0){sheet=null;return team()}if(!X){loadSwaps();return waiting}
+  const l=advice(id),s=X.swaps.find(s=>s.id===id),n=S.favorites.length,go=k=>S.favorites[(i+k+n)%n],kinds={swap:"Échanger",up:"Améliorer",bad:"À remplacer",ok:"Garder"};
+  const line=a=>{const m=a.mod,o=a.old;return `<div class="row act-${a.kind}"><span class="src">${shape(a.slot,m?"g"+m.tier:"none",m?.dots)}${a.move?face(a.move.from,false):""}</span><div class="t"><span class="kd">${kinds[a.kind]}</span>
+    ${a.kind==="swap"?`<b>${M.slots[a.slot]} ${tint(m)} de ${esc(nameOf(a.move.from))} ${badge(m)}</b><small>${esc(brief(m))}</small><small class="old">${o?`Remplace : ${esc(brief(o))}, note ${o.grade.letter} ${Math.round(o.grade.score)}`:"Emplacement vide"}</small>${why(a.move,s,id)?`<small>${esc(why(a.move,s,id))}</small>`:""}${a.step?`<span class="act">Ensuite, ${esc(a.step.text[0].toLowerCase()+a.step.text.slice(1))}</span>`:""}`
+    :`<b>${M.slots[a.slot]}${m?` ${tint(m)} ${badge(m)}`:""}</b>${m?`<small>${esc(brief(m))}</small>`:""}${a.kind==="up"?`<span class="act">${esc(a.step.text)}</span>`:a.text?`<span class="act">${esc(a.text)}</span>`:""}`}</div>
+    ${a.kind==="swap"&&a.slot!==2?`<div class="left"><strong>${plus(m.speed-(o?.speed||0))||"="}</strong><small>vitesse</small></div>`:""}</div>`};
+  const facts=s?[s.sets.length?`complète ${s.sets.map(k=>M.sets[k]).join(" et ")}`:"",s.lost.length?`casse ${s.lost.map(k=>M.sets[k]).join(" et ")}`:"",s.cost?`jusqu'à ${num(s.cost)} crédits`:""].filter(Boolean).join(", "):"",sets=c.issues.filter(i=>!i[1]&&!s);
+  return `<div class="sheet"><div class="hrow"><button class="btn" data-back>${ic("back")}Mon équipe</button>${n>1?`<div class="bar"><button class="btn sq" data-sheet="${esc(go(-1))}" aria-label="Précédent : ${esc(nameOf(go(-1)))}">${ic("back")}</button><button class="btn sq flip" data-sheet="${esc(go(1))}" aria-label="Suivant : ${esc(nameOf(go(1)))}">${ic("back")}</button></div>`:""}</div>
+  <div class="hero"><button class="big" data-photo="${esc(id)}" aria-label="Changer la vignette de ${esc(c.name)}">${face(id)}<span class="cam">${ic("camera")}</span></button><div><h2>${esc(c.name)}</h2><p>Priorité ${i+1}, ${power(c).toLowerCase()}${c.score===null?"":`, note moyenne ${c.score}`}</p>${s?.speed>0?`<p>${gain(s)} de vitesse après échange</p>`:""}</div></div>
+  <div class="field"><span>Objectif</span><div class="chips" role="radiogroup" aria-label="Objectif">${GOAL.map(([v,t])=>`<label><input type="radio" name="goal" value="${v}" ${v===(S.goals[id]||"")?"checked":""}><span>${t}</span></label>`).join("")}</div></div>
+  <div class="list">${l.map(line).join("")}</div>${sets.map(i=>`<p class="hint">${esc(i[2])}.</p>`).join("")}
+  ${facts?`<p class="hint">Ces échanges : ${facts}.</p>`:""}${s?.use?`<p class="hint">Chez les meilleurs joueurs : ${s.use.sets.map(([k,p])=>`${M.sets[k]} ${p} %`).join(", ")}, ${s.use.speed} de vitesse en moyenne sur les modules.</p>`:""}</div>`}
+// Tous les modules à améliorer, le meilleur en premier. Les modules qui arrivent par échange comptent sur leur nouveau personnage.
+function spend(){
+  if(!S.favorites.length)return invite();if(!X){loadSwaps();return waiting}
+  const all=S.favorites.filter(charOf).flatMap(id=>advice(id).filter(a=>a.step).map(a=>({...a,id}))),potential=a=>a.mod.speed+(5-a.mod.tier)*1.1,of=k=>all.filter(a=>a.step.kind===k);
+  const row=a=>`<button class="row" data-sheet="${esc(a.id)}">${face(a.id,false)}${shape(a.slot,"g"+a.mod.tier,a.mod.dots)}<div class="t"><b>${esc(a.step.text)}</b><small>${M.slots[a.slot]} ${tint(a.mod)} de ${esc(nameOf(a.id))} ${badge(a.mod)}</small>${a.move?`<small>À prendre d'abord à ${esc(nameOf(a.move.from))}</small>`:""}</div>${a.slot===2?"":`<div class="left"><strong>+${a.mod.speed}</strong><small>vitesse</small></div>`}</button>`;
+  const slice=of("slice").sort((a,b)=>potential(b)-potential(a)),reroll=of("reroll").sort((a,b)=>b.mod.speed-a.mod.speed),arrow=of("arrow").sort((a,b)=>b.mod.tier-a.mod.tier),level=of("level");
+  const part=(t,l,h="")=>l.length?`<section><div class="hrow"><h2>${t}</h2></div>${h?`<p class="hint">${h}</p>`:""}<div class="list">${cut(l).map(row).join("")}</div>${rest(l)}</section>`:"";
+  return all.length?part("À améliorer en premier",slice)+part("À calibrer",reroll,"Arrêtez-vous après 2 ou 3 essais.")+part("Flèches",arrow)+part("À monter au niveau 15",level):`<div class="list"><div class="empty">Aucun module de votre équipe ne mérite de matériaux pour le moment.</div></div>`}
 const PRIMARIES={4:[16,53,48,49,55,56],5:[55,56],6:[48,49,55,56,17,18]};
 function judge(){
   const p=pick,v=p.speed===""?null:+p.speed,next=M.colors[p.tier];
@@ -134,16 +159,17 @@ function judge(){
   return["keep","Garder",`Équipez-le ou gardez-le en réserve, sans dépenser de matériaux. Le seuil pour améliorer est ${high}.`]}
 let P=null,placeTimer;
 const placeQuery=()=>{const p=pick;return"api/place?"+new URLSearchParams({slot:p.slot,dots:p.dots,tier:p.tier,speed:p.speed||0,set:p.set||0,primary:p.slot===2?p.arrow:p.primary||0})};
-// Le serveur compare le module saisi à celui de chaque personnage, avec les mêmes poids que l'onglet Échanger.
+// Le serveur compare le module saisi à celui de chaque personnage, avec les mêmes poids que Mon équipe.
 function findPlace(){clearTimeout(placeTimer);P=null;placeTimer=setTimeout(async()=>{const q=placeQuery();try{const r=await fetch(q);if(!r.ok)throw 0;const j=await r.json();if(q!==placeQuery())return;P=j}catch{P={found:[],refused:[]};toast("Conseils non calculés, réessayez")}if($("#result"))$("#result").innerHTML=result()},250)}
 function result(){
   const p=pick,j=judge();if(!j)return `<div class="list"><div class="empty">Indiquez la vitesse secondaire.</div></div>`;
-  const known=p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot]),l=p.slot===2&&p.arrow==="0"?[]:(P?.found||[]).filter(x=>scope()!=="fav"||x.rank);
+  const known=p.slot===2||p.set&&(p.primary||!PRIMARIES[p.slot]),l=p.slot===2&&p.arrow==="0"?[]:(P?.found||[]).filter(x=>x.rank||extra||!S.favorites.length);
   const say=x=>[x.sets.length?`Complète l'ensemble ${x.sets.map(k=>M.sets[k]).join(" et ")}`:"",x.lost.length?`Casse l'ensemble ${x.lost.map(k=>M.sets[k]).join(" et ")}`:""].filter(Boolean).join(". ");
-  const row=x=>{const d=(+p.speed||0)-(x.old?.speed||0);return `<div class="row">${shape(p.slot,x.old?"g"+x.old.tier:"g1",x.old?.dots||5)}<div class="t"><b>${x.rank?x.rank+". ":""}${esc(nameOf(x.id))}</b><small>${x.old?`Remplace : ${esc(brief(x.old))}, note ${x.old.grade.letter} ${Math.round(x.old.grade.score)}`:"Emplacement vide"}</small>${say(x)?`<span class="act">${esc(say(x))}</span>`:""}</div>${p.slot===2?"":`<div class="left"><strong>${plus(d)||"="}</strong><small>vitesse</small></div>`}</div>`};
-  const none=p.slot===2&&p.arrow==="0"?"":P===null?"Recherche des personnages…":scope()==="fav"&&!S.favorites.length?"Choisissez vos favoris, ou affichez tous les personnages.":"Aucun personnage n'y gagnerait.";
+  const row=x=>{const d=(+p.speed||0)-(x.old?.speed||0);return `<div class="row">${face(x.id,false)}${shape(p.slot,x.old?"g"+x.old.tier:"g1",x.old?.dots||5)}<div class="t"><b>${x.rank?x.rank+". ":""}${esc(nameOf(x.id))}</b><small>${x.old?`Remplace : ${esc(brief(x.old))}, note ${x.old.grade.letter} ${Math.round(x.old.grade.score)}`:"Emplacement vide"}</small>${say(x)?`<span class="act">${esc(say(x))}</span>`:""}</div>${p.slot===2?"":`<div class="left"><strong>${plus(d)||"="}</strong><small>vitesse</small></div>`}</div>`};
+  const none=p.slot===2&&p.arrow==="0"?"":P===null?"Recherche des personnages…":"Aucun personnage de votre équipe n'y gagnerait.";
   return `<div class="verdict v-${j[0]}"><strong>${j[1]}</strong><p>${j[2]}</p></div>
   ${l.length||none?`<div class="hrow" style="margin-top:24px"><h2>Où le mettre</h2></div>`:""}${P?.refused.length&&!(p.slot===2&&p.arrow==="0")?`<p class="hint">Pas d'intérêt pour ${P.refused.slice(0,6).map(x=>`${esc(nameOf(x.id))} (${({gear:"ne peut pas le porter",set:"casserait un ensemble",better:"a déjà mieux"})[x.why]})`).join(", ")}${P.refused.length>6?` et ${P.refused.length-6} autres`:""}.</p>`:""}${l.length?`<div class="list swap" style="margin-top:0">${l.slice(0,8).map(row).join("")}</div>`:none?`<div class="list"><div class="empty">${none}</div></div>`:""}
+  ${S.favorites.length&&!extra&&(P?.found||[]).some(x=>!x.rank)&&!(p.slot===2&&p.arrow==="0")?'<button class="btn bare" data-extra>Voir aussi hors de l\'équipe</button>':""}
   ${known?"":`<p class="hint">Précisez l'ensemble${PRIMARIES[p.slot]?" et la stat principale":""} : sans eux, le conseil suppose qu'ils restent les mêmes que ceux du module remplacé.</p>`}`}
 function sorter(){
   if(P===null)findPlace();
@@ -153,28 +179,92 @@ function sorter(){
   ${p.slot===2?`<div class="field"><span>Stat principale</span><div class="chips" role="radiogroup" aria-label="Stat principale">${[["5","Vitesse"],["54","Esquive des critiques"],["0","Autre"]].map(([v,l])=>`<label><input type="radio" name="p-arrow" value="${v}" ${v===p.arrow?"checked":""}><span>${l}</span></label>`).join("")}</div></div>`:`
   <div class="field"><span>Couleur</span><div class="chips" role="radiogroup" aria-label="Couleur">${M.colors.map((c,i)=>`<label class="col g${i+1}"><input type="radio" name="p-tier" value="${i+1}" ${i+1===p.tier?"checked":""}><span>${c[0].toUpperCase()+c.slice(1)}</span></label>`).join("")}</div></div>
   <div class="field"><label for="p-speed">Vitesse secondaire${p.dots===6?"":", au niveau 12"}</label><div class="step"><button class="btn" data-sp="-1" aria-label="Moins">−</button><input type="number" inputmode="numeric" id="p-speed" min="0" max="31" value="${p.speed}" placeholder="0"><button class="btn" data-sp="1" aria-label="Plus">+</button></div></div>
-  <div class="field"><label for="p-set">Ensemble (facultatif)</label><select id="p-set">${opt(Object.entries(M.sets),p.set)}</select></div>
-  ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale (facultatif)</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary,"Toutes")}</select></div>`:""}`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
-function favForm(){
-  const list=q=>[...M.characters].sort((a,b)=>byFav(a,b)||a.name.localeCompare(b.name,"fr")).filter(c=>plain(c.name).includes(plain(q))).map(c=>`<div class="row"><div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div>${star(c)}</div>`).join("")||'<div class="empty">Aucun personnage.</div>';
-  $("#dlg").innerHTML=`<h2>Mes favoris</h2><p class="hint">Vos favoris reçoivent les meilleurs modules. Tous les autres personnages forment la réserve : ajoutez donc aussi ceux dont vous voulez garder les modules.</p><div class="field"><label for="f-q">Rechercher</label><input class="wide" type="text" id="f-q" autocomplete="off"></div><div class="names-list">${list("")}</div><button class="btn main" data-close>Terminé</button>`;
-  $("#dlg").onchange=null;$("#dlg").oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};$("#dlg").showModal()}
-function orderForm(){
-  const n=S.favorites.length,box=$("#dlg"),y=$(".names-list")?.scrollTop||0;
-  box.innerHTML=`<h2>Ordre de priorité</h2><p class="hint">Le premier choisit ses modules avant tous les autres, puis le deuxième, et ainsi de suite. ${S.ordered?"":"Ordre automatique pour l'instant : légendes galactiques, relique, équipement."}</p>
-  ${n?`<div class="names-list">${S.favorites.map((id,i)=>`<div class="row"><select data-rank="${esc(id)}" aria-label="Place de ${esc(nameOf(id))}">${S.favorites.map((_,k)=>`<option value="${k}" ${k===i?"selected":""}>${k+1}</option>`).join("")}</select><div class="t"><b>${esc(nameOf(id))}</b></div><button class="star" data-move="${i}" data-by="-1" ${i?"":"disabled"} aria-label="Monter ${esc(nameOf(id))}">▲</button><button class="star" data-move="${i}" data-by="1" ${i<n-1?"":"disabled"} aria-label="Descendre ${esc(nameOf(id))}">▼</button></div>`).join("")}</div>`:'<div class="list"><div class="empty">Choisissez d\'abord vos favoris.</div></div>'}
-  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.ordered?'<button class="btn bare" data-auto>Ordre automatique</button>':""}</div>`;
-  if($(".names-list"))$(".names-list").scrollTop=y;box.oninput=null;
-  box.onchange=e=>{const id=e.target.dataset?.rank;if(id)rankTo(S.favorites.indexOf(id),+e.target.value)};if(!box.open)box.showModal()}
-async function rankTo(from,to){const ids=[...S.favorites];ids.splice(to,0,ids.splice(from,1)[0]);try{await call("order",{ids})}catch(e){toast(e.message)}orderForm()}
-const plain=t=>t.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+  <details class="opt" data-rule="opt" ${p.set||p.primary?"open":""}><summary><span class="t">Ensemble et stat principale<small>Facultatif, pour un conseil plus précis</small></span></summary>
+  <div class="field"><label for="p-set">Ensemble</label><select id="p-set">${opt(Object.entries(M.sets),p.set)}</select></div>
+  ${PRIMARIES[p.slot]?`<div class="field"><label for="p-primary">Stat principale</label><select id="p-primary">${opt(PRIMARIES[p.slot].map(k=>[k,M.stats[k]]),p.primary,"Toutes")}</select></div>`:""}</details>`}</div><div id="result" aria-live="polite">${result()}</div></div>`}
+// Équipe : un seul endroit pour ajouter, retirer et classer. Le classement se fait par glissement ou par numéro.
+function teamForm(){
+  const box=$("#dlg"),y=$(".names-list")?.scrollTop||0,q=$("#f-q")?.value||"";
+  const mine=()=>S.favorites.filter(charOf).map(id=>{const i=S.favorites.indexOf(id);return `<div class="row" data-id="${esc(id)}"><select data-rank="${esc(id)}" aria-label="Place de ${esc(nameOf(id))}">${S.favorites.map((_,k)=>`<option value="${k}" ${k===i?"selected":""}>${k+1}</option>`).join("")}</select>${face(id,false)}<div class="t"><b>${esc(nameOf(id))}</b></div><span class="grip" aria-hidden="true">${ic("grip")}</span><button class="star" data-fav="${esc(id)}" aria-label="Retirer ${esc(nameOf(id))}">${ic("x")}</button></div>`}).join("");
+  const found=q=>[...M.characters].filter(c=>q?plain(c.name+" "+c.en).includes(plain(q)):c.main).slice(0,40).map(c=>`<div class="row">${face(c.id,false)}<div class="t"><b>${esc(c.name)}</b><small>${power(c)}</small></div><button class="btn ${fav(c.id)?"bare":""}" data-fav="${esc(c.id)}">${fav(c.id)?"Retirer":"Ajouter"}</button></div>`).join("")||'<div class="empty">Aucun personnage.</div>';
+  const list=q=>q||!S.favorites.length?found(q):mine();
+  box.innerHTML=`<h2>Modifier l'équipe</h2><p class="hint">Le premier choisit ses modules avant les autres. Ajoutez aussi les personnages dont vous voulez garder les modules : ceux qui ne sont pas ici servent de réserve.</p>
+  <input class="wide" type="search" id="f-q" autocomplete="off" placeholder="Ajouter un personnage" aria-label="Rechercher un personnage à ajouter" value="${esc(q)}"><div class="names-list">${list(q)}</div>
+  <div class="bar"><button class="btn main" data-close>Terminé</button>${S.ordered&&!q?'<button class="btn bare" data-auto>Classement automatique</button>':""}</div>`;
+  $(".names-list").scrollTop=y;box.oninput=e=>{if(e.target.id==="f-q")$(".names-list").innerHTML=list(e.target.value)};
+  box.onchange=e=>{const id=e.target.dataset?.rank;if(id){const ids=S.favorites.filter(f=>f!==id);ids.splice(+e.target.value,0,id);reorder(ids)}};if(!box.open)box.showModal()}
+async function reorder(ids){try{await call("order",{ids})}catch(e){toast(e.message)}teamForm()}
+document.addEventListener("pointerdown",e=>{
+  const grip=e.target.closest?.(".grip");if(!grip)return;e.preventDefault();
+  const item=grip.closest(".row"),list=item.parentNode,before=[...list.children].map(r=>r.dataset.id).join();let y=e.clientY,timer;
+  const place=()=>{const next=[...list.children].find(r=>r!==item&&y<r.getBoundingClientRect().top+r.offsetHeight/2);if(next!==item.nextElementSibling)list.insertBefore(item,next||null)};
+  const move=e=>{y=e.clientY;place()},stop=()=>{clearInterval(timer);grip.removeEventListener("pointermove",move);item.classList.remove("drag");const ids=[...list.children].map(r=>r.dataset.id);if(ids.join()!==before)reorder([...ids,...S.favorites.filter(f=>!ids.includes(f))])};
+  timer=setInterval(()=>{const r=list.getBoundingClientRect(),d=y<r.top+36?-9:y>r.bottom-36?9:0;if(d){list.scrollTop+=d;place()}},16);
+  item.classList.add("drag");grip.setPointerCapture(e.pointerId);grip.addEventListener("pointermove",move);grip.addEventListener("lostpointercapture",stop,{once:true})});
+function optionsForm(){
+  const u=X?.usage,n=Object.keys(S.portraits).length;
+  $("#dlg").innerHTML=`<h2>Options</h2><div class="field"><span>Échanges</span><label class="check"><input type="checkbox" id="between" ${between?"checked":""}>Échanger aussi entre favoris</label><label class="check"><input type="checkbox" id="breaksets" ${breakSets?"checked":""}>Autoriser à casser un ensemble</label>${X?`<p class="hint">Réserve : ${X.available} modules sur ${X.reserve} personnages.</p>`:""}</div>
+  <div class="field"><span>Vignettes des personnages</span><p class="hint">${n?`${many(n,"vignette")} sur votre NAS, visible${n>1?"s":""} sur tous vos appareils.`:"Un fichier .zip ou plusieurs images, chaque fichier portant le nom du personnage."} Format conseillé : carré, 256 × 256 pixels, PNG, WebP ou JPEG.</p><div class="bar"><label class="btn">${ic("camera")}Importer<input type="file" id="pack" multiple accept=".zip,application/zip,application/x-zip-compressed,image/png,image/jpeg,image/webp" class="hide"></label><button class="btn" data-names>Liste des noms</button>${n?'<button class="btn bare" data-nofaces>Tout retirer</button>':""}</div></div>
+  ${u?`<div class="field"><span>Meilleurs joueurs</span><p class="hint">${u.total?`Lecture en cours : ${u.read} sur ${u.total}.`:u.at?`Usages de ${u.players} joueurs, lus ${when(u.at)}. Relus chaque semaine.`:"Pas encore lus."}${u.error&&!u.total?` Dernière lecture en échec : ${esc(u.error)}.`:""}</p>${u.total||u.at?"":'<button class="btn" data-usage>Lire les meilleurs joueurs</button>'}</div>`:""}
+  <button class="btn main" data-close>Terminé</button>`;
+  $("#dlg").onchange=$("#dlg").oninput=null;if(!$("#dlg").open)$("#dlg").showModal()}
+// ---------- Vignettes ----------
+// Le navigateur ouvre le .zip, reconnaît les noms et réduit les images ; le serveur ne reçoit que des carrés de 256 pixels.
+const FACE=256,IMG=/\.(png|jpe?g|webp)$/i,bare=t=>plain(t).replace(/[^a-z0-9]/g,"");
+const CP850="ÇüéâäàåçêëèïîìÄÅÉæÆôöòûùÿÖÜø£Ø×ƒáíóúñÑ";
+function decode(b,utf){try{return new TextDecoder("utf-8",{fatal:!utf}).decode(b)}catch{return[...b].map(c=>c<128?String.fromCharCode(c):CP850[c-128]||"_").join("")}}
+async function unzip(file){
+  const b=new Uint8Array(await file.arrayBuffer()),v=new DataView(b.buffer),u16=p=>v.getUint16(p,true),u32=p=>v.getUint32(p,true);let e=b.length-22;
+  while(e>=0&&u32(e)!==0x06054b50)e--;if(e<0)throw new Error("Ce fichier .zip est illisible");
+  const out=[];for(let n=u16(e+10),p=u32(e+16);n--&&u32(p)===0x02014b50;){
+    const flag=u16(p+8),method=u16(p+10),size=u32(p+20),name=decode(b.subarray(p+46,p+46+u16(p+28)),flag&2048),at=u32(p+42);p+=46+u16(p+28)+u16(p+30)+u16(p+32);
+    if(flag&1)throw new Error("Ce fichier .zip est protégé par un mot de passe");
+    if(!IMG.test(name)||/(^|\/)(__MACOSX|\._)/.test(name)||method&&method!==8)continue;
+    const from=at+30+u16(at+26)+u16(at+28),data=new Blob([b.subarray(from,from+size)]);
+    out.push({name:name.split("/").pop(),open:async()=>method?new Response(data.stream().pipeThrough(new DecompressionStream("deflate-raw"))).blob():data})}
+  return out}
+function finder(){
+  const maps=["id","name","en"].map(k=>{const m=new Map();for(const c of M.characters){const n=bare(c[k]||"");if(n)m.set(n,m.has(n)?null:c.id)}return m});
+  return file=>{const n=bare(file.replace(/\.[^.]+$/,"").replace(/\s*\(\d+\)$/,"").replace(/[-_ ]\d{2,4}x\d{2,4}$/,""));for(const m of maps)if(m.get(n))return m.get(n);return""}}
+async function square(blob){
+  const i=await createImageBitmap(blob),side=Math.min(i.width,i.height),size=Math.min(FACE,side),c=document.createElement("canvas");c.width=c.height=size;
+  const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(i,(i.width-side)/2,(i.height-side)/2,side,side,0,0,size,size);i.close();
+  return new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("Image illisible")),"image/webp",.9))}
+async function sendFace(id,blob){const r=await fetch("api/portrait?id="+id,{method:"POST",headers:{"Content-Type":blob.type},body:blob});if(!r.ok)throw new Error((await r.json()).error)}
+let pack=[];const dropPack=()=>{pack.forEach(p=>URL.revokeObjectURL(p.url));pack=[]};
+async function readPack(files){
+  const box=$("#dlg");box.innerHTML='<h2>Importer des vignettes</h2><p class="hint" id="pk" role="status">Lecture des images…</p>';box.onchange=box.oninput=null;if(!box.open)box.showModal();dropPack();let bad=0;
+  try{const list=[];for(const f of files)if(/\.zip$/i.test(f.name))list.push(...await unzip(f));else if(IMG.test(f.name))list.push({name:f.name,open:async()=>f});
+    const find=finder();for(const[k,f]of list.entries()){if(!box.open)return dropPack();if(k%10===0&&$("#pk"))$("#pk").textContent=`Lecture des images : ${k} sur ${list.length}`;
+      try{const blob=await square(await f.open());pack.push({name:f.name,blob,url:URL.createObjectURL(blob),id:find(f.name)})}catch{bad++}}
+    if(!pack.length)throw new Error(bad?"Aucune image lisible dans ce fichier":"Aucune image PNG, WebP ou JPEG dans ce fichier")}
+  catch(e){toast(e.message);return optionsForm()}
+  packForm(bad)}
+function packForm(bad=0){
+  const last=new Map(pack.filter(p=>p.id).map(p=>[p.id,p])),ok=[...last.values()],un=pack.filter(p=>!p.id),opt='<option value="">Ignorer</option>'+[...M.characters].sort((a,b)=>a.name.localeCompare(b.name,"fr")).map(c=>`<option value="${esc(c.id)}">${esc(c.name)}</option>`).join("");
+  $("#dlg").innerHTML=`<h2>Importer des vignettes</h2><p>${ok.length?`<b>${ok.length} ${ok.length>1?"personnages reconnus":"personnage reconnu"}.</b>`:"Aucun nom reconnu."}${un.length?` ${many(un.length,"image")} sans correspondance : associez-les ou ignorez-les.`:""}${bad?` ${many(bad,"image")} illisible${bad>1?"s":""}.`:""}</p>
+  ${un.length?`<div class="names-list">${un.map(p=>`<div class="row"><span class="face"><img src="${p.url}" alt=""></span><div class="t"><small>${esc(p.name)}</small><select data-pack="${pack.indexOf(p)}" aria-label="Personnage pour ${esc(p.name)}">${opt}</select></div></div>`).join("")}</div>`:""}
+  ${ok.length?`<div class="crew mini">${ok.map(p=>`<div class="card">${face(p.id,false,p.url)}<small>${esc(nameOf(p.id))}</small></div>`).join("")}</div>`:""}
+  <div class="bar"><button class="btn main" data-sendpack ${ok.length?"":"disabled"}>Enregistrer ${ok.length?many(ok.length,"vignette"):""}</button><button class="btn" data-close>Annuler</button></div>`;
+  $("#dlg").onchange=e=>{const k=e.target.dataset?.pack;if(k!==undefined&&e.target.value){pack[k].id=e.target.value;const y=$(".names-list").scrollTop;packForm(bad);if($(".names-list"))$(".names-list").scrollTop=y}}}
+async function sendPack(b){
+  const list=[...new Map(pack.filter(p=>p.id).map(p=>[p.id,p])).values()];let done=0,failed=0;b.disabled=true;$("#dlg").onchange=null;
+  const work=async()=>{for(let p;p=list.shift();){try{await sendFace(p.id,p.blob);done++}catch{failed++}b.textContent=`Envoi : ${done}`}};await Promise.all([work(),work(),work(),work()]);
+  dropPack();try{await call("state")}catch{}$("#dlg").close();toast(failed?`${many(done,"vignette")} enregistrée${done>1?"s":""}, ${failed} en échec : relancez l'import`:`${many(done,"vignette")} enregistrée${done>1?"s":""}`)}
+function photoForm(id){
+  $("#dlg").innerHTML=`<h2>${esc(nameOf(id))}</h2><div class="hero"><span class="big">${face(id,false)}</span><p class="hint">Image carrée de 256 × 256 pixels de préférence. Sinon, le centre est gardé.</p></div><div class="bar"><label class="btn main">Choisir une image<input type="file" id="photo" data-id="${esc(id)}" accept="image/png,image/jpeg,image/webp" class="hide"></label>${S.portraits[id]?`<button class="btn" data-noface="${esc(id)}">Retirer</button>`:""}<button class="btn bare" data-close>Annuler</button></div>`;
+  $("#dlg").onchange=$("#dlg").oninput=null;$("#dlg").showModal()}
+function nameList(){
+  const cell=t=>`"${String(t).replace(/"/g,'""')}"`,safe=t=>t.replace(/[\\/:*?"<>|]/g,"").trim();
+  const rows=[["Nom du fichier conseillé","Nom français","Nom anglais","Identifiant"],...[...M.characters].sort((a,b)=>a.name.localeCompare(b.name,"fr")).map(c=>[safe(c.name)+".png",c.name,c.en,c.id])];
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob(["\ufeff"+rows.map(r=>r.map(cell).join(";")).join("\r\n")],{type:"text/csv"}));a.download="noms-vignettes.csv";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
 const views={
 mods(){
   if(!M){loadMods();return '<div class="empty">Lecture des modules…</div>'}
   if(!M.characters.length)return `<div class="list gap"><div class="empty">Vos personnages n'ont pas encore été lus. <button class="btn" data-refresh>Actualiser</button></div></div>`;
-  const seg=(name,list,v)=>`<div class="chips" role="radiogroup" aria-label="${name==="modtab"?"Vue":"Personnages"}">${list.map(([k,l])=>`<label><input type="radio" name="${name}" value="${k}" ${k===v?"checked":""}><span>${l}</span></label>`).join("")}</div>`,none=scope()==="fav"&&!S.favorites.length;
-  return `<div class="hrow gap">${seg("modtab",[["swap","Échanger"],["up","Améliorer"],["weak","Remplacer"],["sort","Trier"]],modTab)}<div class="bar">${modTab==="swap"?"":seg("modscope",[["fav","Favoris"],["all","Tous"]],scope())}<button class="btn" data-favs>${ic("star")}Choisir</button><button class="btn" data-order>Priorité</button></div></div>
-  ${none&&modTab!=="sort"&&modTab!=="swap"?`<div class="list"><div class="empty">Choisissez vos favoris : ils seront analysés en premier.</div></div>`:{swap:swapper,up:upgrades,weak,sort:sorter}[modTab]()}
+  if(sheet)return sheetView(sheet);
+  return `<div class="hrow gap"><div class="chips" role="radiogroup" aria-label="Vue">${[["team","Mon équipe"],["spend","Matériaux"],["sort","J'ai un module"]].map(([k,l])=>`<label><input type="radio" name="modtab" value="${k}" ${k===modTab?"checked":""}><span>${l}</span></label>`).join("")}</div><div class="bar"><button class="btn" data-team>${ic("star")}Modifier l'équipe</button><button class="btn" data-options>${ic("settings")}Options</button></div></div>
+  ${({spend,sort:sorter}[modTab]||team)()}
   <div class="bar" style="margin-top:28px"><span class="hint">Modules équipés, lus ${when(M.at)}.</span><button class="btn bare" data-refresh>Actualiser</button></div>`},
 today(){
   const cur=live(),all=cur.filter(i=>!i.ongoing),long=cur.filter(i=>i.ongoing&&mine(i)),pend=all.filter(i=>!i.done),todo=pend.filter(mine),done=all.filter(i=>i.done&&mine(i)),slots={};
@@ -294,20 +384,27 @@ function form(cat,c){
     if(await send("custom",b,"Rappel enregistré"))$("#dlg").close()};
   $("#dlg").showModal()}
 
-$("#dlg").addEventListener("close",()=>{X=P=null;if(tab==="mods")draw()});
+$("#dlg").addEventListener("close",()=>{X=P=null;dropPack();if(tab==="mods")draw()});
 const pickOrb=k=>{orb=orb===k?null:k;$("#dial").innerHTML=dial()};
 document.addEventListener("keydown",e=>{const g=e.target.closest?.("[data-orb]");if(g&&(e.key==="Enter"||e.key===" ")){e.preventDefault();const k=g.dataset.orb;pickOrb(k);$(`[data-orb="${k}"]`)?.focus()}});
 document.addEventListener("click",async e=>{const g=e.target.closest("[data-orb]");if(g)return pickOrb(g.dataset.orb);const b=e.target.closest("button");if(!b)return;const d=b.dataset;
-  if(d.tab){tab=d.tab;more=false;dirty=false;history.replaceState(null,"","#"+tab);draw();scrollTo(0,0)}
+  if(d.tab){tab=d.tab;sheet=null;more=false;dirty=false;history.replaceState(null,"","#"+tab);draw();scrollTo(0,0)}
   else if(d.done!==undefined){const i=S.items.find(i=>i.id===d.done);await send("done",{id:d.done,done:!i.done})}
   else if(d.showdone!==undefined){showDone=!showDone;draw()}
-  else if(d.fav){const on=!fav(d.fav),l=$(".names-list");if(l){try{await call("favorite",{id:d.fav,on});b.setAttribute("aria-pressed",on)}catch(e){toast(e.message)}}else{X=null;await send("favorite",{id:d.fav,on},on?"Ajouté aux favoris":"Retiré des favoris")}}
+  else if(d.fav){const on=!fav(d.fav);try{await call("favorite",{id:d.fav,on})}catch(e){toast(e.message)}teamForm()}
+  else if(d.sheet){const deep=!!sheet;sheet=d.sheet;history[deep?"replaceState":"pushState"](deep?history.state:{inside:1},"","#mods/"+sheet);draw();scrollTo(0,0)}
+  else if(d.back!==undefined){if(history.state?.inside)history.back();else{history.replaceState(null,"","#mods");route()}}
+  else if(d.team!==undefined)teamForm();
+  else if(d.options!==undefined)optionsForm();
+  else if(d.photo)photoForm(d.photo);
+  else if(d.names!==undefined)nameList();
+  else if(d.sendpack!==undefined)sendPack(b);
+  else if(d.noface){if(await send("portrait/delete",{id:d.noface},"Vignette retirée"))$("#dlg").close()}
+  else if(d.nofaces!==undefined){if(b.dataset.sure){await send("portrait/delete",{},"Vignettes retirées");optionsForm()}else{b.dataset.sure=1;b.textContent="Confirmer : tout retirer"}}
+  else if(d.extra!==undefined){extra=true;$("#result").innerHTML=result()}
   else if(d.swaps!==undefined)loadSwaps();
   else if(d.usage!==undefined){b.disabled=true;if(await send("usage",{},"Lecture lancée, comptez au moins 5 minutes"))setTimeout(loadSwaps,8000)}
-  else if(d.order!==undefined)orderForm();
-  else if(d.move!==undefined)await rankTo(+d.move,+d.move+ +d.by);
-  else if(d.auto!==undefined){try{await call("order",{})}catch(e){toast(e.message)}orderForm()}
-  else if(d.favs!==undefined)favForm();
+  else if(d.auto!==undefined){try{await call("order",{})}catch(e){toast(e.message)}teamForm()}
   else if(d.close!==undefined){$("#dlg").close()}
   else if(d.more!==undefined){more=true;draw()}
   else if(d.sp){const i=$("#p-speed");i.value=Math.min(31,Math.max(0,(+i.value||0)+ +d.sp));pick.speed=i.value;findPlace();$("#result").innerHTML=result()}
@@ -326,16 +423,20 @@ document.addEventListener("input",e=>{if(e.target.id==="p-speed"){pick.speed=e.t
   if(e.target.matches("#reset,#topic,#server,#token,#qon,#qfrom,#qto"))dirty=true});
 document.addEventListener("change",e=>{const t=e.target;if(t.name==="range"){range=+t.value;draw();return}
   if(t.name==="own"){own=t.value;orb=null;try{localStorage.own=own}catch{}draw();$(`[name=own][value=${own}]`)?.focus();return}
-  if(t.name==="modtab"||t.name==="modscope"){if(t.name==="modtab")modTab=t.value;else modScope=t.value;more=false;try{localStorage.modTab2=modTab;localStorage.modScope=modScope}catch{}draw();$(`[name=${t.name}][value=${t.value}]`)?.focus();return}
-  if(t.id==="between"||t.id==="breaksets"){between=$("#between").checked;breakSets=$("#breaksets").checked;more=false;try{localStorage.between=between?"1":"0"}catch{}loadSwaps();return}
+  if(t.name==="modtab"){modTab=t.value;more=false;try{localStorage.modTab3=modTab}catch{}draw();$(`[name=modtab][value=${t.value}]`)?.focus();return}
+  if(t.name==="goal"){const v=t.value;call("goal",{id:sheet,goal:v}).then(async()=>{await loadSwaps();$(`[name=goal][value="${v}"]`)?.focus()}).catch(e=>toast(e.message));return}
+  if(t.id==="between"||t.id==="breaksets"){between=$("#between").checked;breakSets=$("#breaksets").checked;try{localStorage.between=between?"1":"0";localStorage.breakSets=breakSets?"1":"0"}catch{}return}
+  if(t.id==="pack"){if(t.files.length)readPack([...t.files]);return}
+  if(t.id==="photo"){const f=t.files[0],id=t.dataset.id;if(f)square(f).then(b=>sendFace(id,b)).then(()=>call("state")).then(()=>{$("#dlg").close();toast("Vignette enregistrée")}).catch(()=>toast("Cette image n'a pas pu être enregistrée"));return}
   if(t.name==="p-dots"){pick.dots=+t.value;P=null;draw();$(`[name=p-dots][value="${t.value}"]`)?.focus();return}
   if(t.name==="p-slot"){pick.slot=+t.value;pick.primary="";P=null;draw();$(`[name=p-slot][value="${t.value}"]`)?.focus();return}
   if(t.name==="p-tier"||t.name==="p-arrow"||t.id==="p-set"||t.id==="p-primary"){const k=(t.name||t.id).slice(2);pick[k]=k==="tier"?+t.value:t.value;findPlace();$("#result").innerHTML=result();return}
   if(t.id==="bgfile"){const f=t.files[0];if(!f)return;toast("Envoi…");fetch("api/background",{method:"POST",headers:{"Content-Type":f.type},body:f}).then(async r=>{const j=await r.json();if(!r.ok)throw new Error(j.error);S=j;draw();toast("Image de fond enregistrée")}).catch(e=>toast(e.message));return}
   const box=t.closest("[data-rule]");if(!box||tab!=="settings")return;const on=k=>box.querySelector(`[data-r=${k}]`)?.checked||false;
   send("settings",{rules:{[box.dataset.rule]:{on:on("on"),start:on("start"),loud:on("loud"),ask:on("ask"),leads:[...box.querySelectorAll("[data-lead]:checked")].map(x=>+x.dataset.lead)}}},"Réglage enregistré")});
-async function poll(){if(document.hidden)return;try{await call("state");if(M&&S.modsAt>M.at)await loadMods();else if(tab==="mods"&&modTab==="swap"&&X&&(X.usage.total||!X.usage.at)&&!$("#dlg").open)loadSwaps();if(!dirty&&!$("#dlg").open&&tab!=="line"&&tab!=="mods"&&!(tab==="settings"&&$("main").contains(document.activeElement)))draw();else head()}catch{if(!S)$("#main").innerHTML='<div class="note">Le serveur ne répond pas. Vérifiez que Tailscale est actif.</div>'}}
-document.addEventListener("visibilitychange",poll);setInterval(poll,30000);
+async function poll(){if(document.hidden)return;try{await call("state");if(M&&S.modsAt>M.at)await loadMods();else if(tab==="mods"&&modTab!=="sort"&&X&&(X.usage.total||!X.usage.at)&&!$("#dlg").open)loadSwaps();if(!dirty&&!$("#dlg").open&&tab!=="line"&&tab!=="mods"&&!(tab==="settings"&&$("main").contains(document.activeElement)))draw();else head()}catch{if(!S)$("#main").innerHTML='<div class="note">Le serveur ne répond pas. Vérifiez que Tailscale est actif.</div>'}}
+const route=()=>{const[t,id]=location.hash.slice(1).split("/");tab=t||"today";sheet=tab==="mods"&&id||null;if($("#dlg").open)$("#dlg").close();else draw()};
+addEventListener("popstate",route);document.addEventListener("visibilitychange",poll);setInterval(poll,30000);
 call("state").then(draw).catch(()=>poll());
 </script>
 <script src="assets/planet.js?v=1"></script>

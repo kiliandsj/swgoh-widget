@@ -58,12 +58,34 @@ def summary(ident, meta):
     return {"n": t["n"], "speed": round(t["speed"] / t["n"]), "sets": best(t["sets"])[:3], "primary": {int(s): best(c)[:2] for s, c in t["primary"].items()}}
 
 
+# Objectif choisi par le joueur pour un personnage. Les emplacements absents gardent l'usage des meilleurs joueurs.
+GOALS = {
+    "speed": {"rolls": {}, "sets": {4: 1}, "primary": {}},
+    "damage": {"rolls": {48: 1, 41: 1, 53: 0.8, 17: 0.2}, "sets": {2: 1, 6: 1, 4: 0.8, 5: 0.7}, "primary": {4: {16: 1, 48: 0.7, 53: 0.5}, 6: {48: 1}}},
+    "tank": {"rolls": {55: 1, 56: 1, 1: 0.8, 28: 0.8, 49: 0.9, 42: 0.5, 18: 0.4}, "sets": {1: 1, 3: 0.9, 4: 0.8, 8: 0.5}, "primary": {4: {55: 1, 56: 1, 49: 0.6}, 5: {55: 1, 56: 1}, 6: {55: 1, 56: 1, 49: 0.6}}},
+    "potency": {"rolls": {17: 1}, "sets": {7: 1, 4: 1}, "primary": {6: {17: 1}}},
+}
+ROLL = 2.6  # points d'un tirage maximal d'une stat visée, comme la meilleure stat de la note
+
+
+def aim(use, goal):
+    """Usage d'un personnage, orienté par son objectif. « Automatique » : les meilleurs joueurs, tels quels."""
+    if goal not in GOALS:
+        return use
+    wish, base = GOALS[goal], use["primary"] if use else {}
+    return {"n": use["n"] if use else 0, "goal": goal, "rolls": wish["rolls"], "sets": wish["sets"], "primary": {**base, m.ARROW: {m.SPEED: 1}, **wish["primary"]}}
+
+
 # ---------- Note ----------
 def note(mod, use, current):
     """Valeur d'un module sur un personnage, en points de vitesse."""
     # Stats secondaires : poids de la note, modulé par ce que les meilleurs joueurs choisissent sur ce personnage.
     wanted = lambda stat: 0.4 + 1.2 * use["rolls"].get(stat, 0) if use else 1
-    total = m.speed_of(mod) + EXTRA * sum(m.points(stat, value) * wanted(stat) for stat, value, _ in mod["stats"] if stat != m.SPEED)
+    if use and "goal" in use:
+        extra = sum(value / m.WEIGHTS[stat][0] * ROLL * use["rolls"].get(stat, 0) for stat, value, _ in mod["stats"] if stat in m.WEIGHTS and stat != m.SPEED)
+    else:
+        extra = sum(m.points(stat, value) * wanted(stat) for stat, value, _ in mod["stats"] if stat != m.SPEED)
+    total = m.speed_of(mod) + EXTRA * extra
     total += SIX * (mod["dots"] == 6)
     if use:
         total += (ARROW if mod["slot"] == m.ARROW else PRIMARY) * use["primary"].get(mod["slot"], {}).get(mod["primary"], 0)
@@ -119,7 +141,7 @@ def best_six(char, pool, use, taken_from, allow_break):
     return max(((total + set_value(counts, use), keys) for counts, (total, keys) in states.items() if safe(counts)), default=(0, ()))[1]
 
 
-def place(roster, favorites, meta, legends, mod):
+def place(roster, favorites, meta, legends, mod, goals={}):
     """Où mettre un module saisi à la main, dans l'ordre de priorité. Les stats secondaires non saisies sont ignorées des deux côtés."""
     bare = lambda x: {**x, "stats": [s for s in x["stats"] if s[0] == m.SPEED]}
     rank, legends = {ident: n for n, ident in enumerate(favorites, 1)}, LEGENDS | set(legends)
@@ -131,7 +153,7 @@ def place(roster, favorites, meta, legends, mod):
         if not fits(mod, char):
             refused += [{"id": char["id"], "why": "gear"}] * favorite
             continue
-        use, old = profile(char["id"], meta), next((x for x in char["mods"] if x["slot"] == mod["slot"]), None)
+        use, old = aim(profile(char["id"], meta), goals.get(char["id"])), next((x for x in char["mods"] if x["slot"] == mod["slot"]), None)
         new = {**mod, "primary": mod["primary"] or (old["primary"] if old else None), "set": mod["set"] or (old["set"] if old else 0)}
         rest = [x for x in char["mods"] if x["slot"] != mod["slot"]]
         before, after = count_sets(char["mods"]), count_sets([*rest, new])
@@ -159,7 +181,7 @@ def automatic(roster, favorites, legends):
     return sorted((f for f in favorites if f in chars), key=lambda f: order(chars[f], legends)) + [f for f in favorites if f not in chars]
 
 
-def advise(roster, favorites, meta, legends, between=False, allow_break=False):
+def advise(roster, favorites, meta, legends, between=False, allow_break=False, goals={}):
     """favorites : du plus important au moins important. Chacun choisit parmi ce que les précédents ont laissé."""
     chars, legends = {c["id"]: c for c in roster}, LEGENDS | set(legends)
     ranked = [chars[f] for f in favorites if f in chars]
@@ -172,7 +194,7 @@ def advise(roster, favorites, meta, legends, between=False, allow_break=False):
         later = {c["id"] for c in ranked[rank + 1:]} if between else set()
         for ident in later:
             pool.update(own[ident])
-        use, now = profile(char["id"], meta), {x["slot"]: x for x in char["mods"]}
+        use, now = aim(profile(char["id"], meta), goals.get(char["id"])), {x["slot"]: x for x in char["mods"]}
         chosen = best_six(char, pool, use, later, allow_break)
         moves = []
         for key in chosen:
@@ -182,8 +204,9 @@ def advise(roster, favorites, meta, legends, between=False, allow_break=False):
             free.pop(key, None)
             own.get(key[0], {}).pop(key, None)
             gain = note(mod, use, old) - (note(old, use, old) if old else 0)
+            step = m.upgrade(mod, char["gear"])  # à faire une fois le module sur ce personnage
             moves.append({"slot": key[1], "from": key[0], "mod": {**mod, "speed": m.speed_of(mod), "grade": m.grade(mod)}, "old": old and {**old, "speed": m.speed_of(old), "grade": m.grade(old)},
-                          "gain": round(gain, 1), "cost": mod["cost"] + (old["cost"] if old else 0)})
+                          "gain": round(gain, 1), "step": step and {"kind": step[0], "text": step[1]}, "cost": mod["cost"] + (old["cost"] if old else 0)})
         for key in own[char["id"]].keys() - set(chosen):  # les modules remplacés redeviennent disponibles pour les suivants
             free[key] = own[char["id"]][key]
         if moves:

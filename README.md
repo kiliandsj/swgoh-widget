@@ -40,14 +40,23 @@ L'application n'a pas de mot de passe : ne pas exposer ce port sur Internet.
 
 La page Modules analyse les modules **équipés** : le jeu ne transmet ni ceux de l'inventaire, ni les matériaux.
 
-- **Échanger** : meilleurs modules à prendre à la réserve (tous les personnages non favoris) pour les favoris, et entre favoris sur demande. Les favoris choisissent dans l'ordre de priorité fixé par le joueur (à défaut : légendes galactiques, relique, équipement). Un ensemble actif n'est jamais cassé sans autorisation.
-- **Améliorer** : modules qui atteignent le seuil de vitesse de leur couleur, puis modules à calibrer.
-- **Remplacer** : emplacements vides, moins de 5 points, vitesse trop basse, flèche sans vitesse, niveau inférieur à 15, ensemble incomplet.
-- **Trier** : vendre, garder ou améliorer un module saisi à la main (Type V ou VI), et personnages sur qui le mettre.
+- **Mon équipe** : favoris du joueur, dans son ordre de priorité. Chaque fiche donne un seul conseil par emplacement : échanger, améliorer, à remplacer ou garder. Tous les autres personnages servent de réserve. Un ensemble actif n'est jamais cassé sans autorisation.
+- **Matériaux** : tous les modules de l'équipe à améliorer, le meilleur en premier, y compris ceux qui arrivent par échange.
+- **J'ai un module** : vendre, garder ou améliorer un module saisi à la main (Type V ou VI), et personnages sur qui le mettre.
+
+Chaque personnage peut avoir un objectif (vitesse, dégâts, résistance, pouvoir). Sans objectif, le calcul suit les meilleurs joueurs. Les poids sont dans `GOALS` (`app/swaps.py`).
+
+### Vignettes des personnages
+
+L'application n'en fournit aucune et affiche les initiales. Dans Modules, Options, « Importer » accepte un fichier .zip ou plusieurs images PNG, WebP ou JPEG.
+
+- Nom de chaque fichier : nom français, nom anglais ou identifiant du personnage. Majuscules, accents, espaces et tirets sont ignorés. « Liste des noms » télécharge les noms attendus.
+- Format conseillé : carré, 256 × 256 pixels, visage au centre (affichage en rond). Les images plus grandes sont recadrées au centre et réduites par le navigateur.
+- Stockage : `/volume1/docker/swgoh/data/portraits`, jamais dans ce dépôt.
 
 ### Usages des meilleurs joueurs
 
-Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Si ce classement est vide, elle prend les membres des cinq guildes les plus puissantes. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Le calcul des échanges est dans `app/swaps.py`, et ses poids en tête du fichier.
+Une fois par semaine, l'application lit par Comlink les 50 premiers joueurs de chacune des cinq divisions Kyber, un profil par seconde. Si ce classement est vide, elle prend les membres des cinq guildes les plus puissantes. Elle ne garde que des totaux par personnage (`usage.json`) : ensembles, stats principales et secondaires, vitesse. Les échanges sont calculés dans `app/swaps.py`, et ses poids en tête du fichier.
 
 ### Note des modules
 
